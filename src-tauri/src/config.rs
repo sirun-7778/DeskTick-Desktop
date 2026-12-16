@@ -218,6 +218,11 @@ impl Default for AppConfig {
 /// 配置目录：Windows `%APPDATA%/DeskTick`，macOS `~/Library/Application Support/DeskTick`，
 /// Linux `~/.config/desktick`。
 pub fn default_config_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("DESKTICK_CONFIG_DIR") {
+        if !dir.to_string_lossy().trim().is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
     let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
     #[cfg(target_os = "linux")]
     let name = "desktick";
