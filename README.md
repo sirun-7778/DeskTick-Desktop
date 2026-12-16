@@ -1,0 +1,227 @@
+# DeskTick
+
+> 开源跨平台桌面效率看板与 AI Agent 伴侣 —— Tauri v2 + Vue 3 + TypeScript + Rust
+
+DeskTick 以 `1280×480`（8:3 超宽幅）为基准画布设计：左侧时钟/天气/倒计时/电子宠物，中间今日日程与 Agent 任务进度，右侧焦点置顶与待办/DDL。支持置顶悬浮、全屏到指定显示器、三套主题、聚焦倒计时、夜间防残影，并通过本地 HTTP / MCP 与桌面 Agent 联动。
+
+## 界面预览
+
+> 以下为浏览器预览模式（`pnpm dev`，使用 mock 数据）的截图，实际桌面端数据来自日历/天气/Agent 同步。
+
+| 主看板（Obsidian） | 聚焦倒计时 |
+| --- | --- |
+| ![主看板](docs/screenshots/overview.png) | ![聚焦倒计时](docs/screenshots/focus.png) |
+| Agent 模式（Night Focus） | 设置中心 |
+| ![Agent 模式](docs/screenshots/agent.png) | ![设置中心](docs/screenshots/settings.png) |
+
+## 功能一览
+
+- **三种场景模式**：上班 `work`、学生 `study`、Agent 模式 `agent`。
+- **三套皮肤**：Obsidian（默认）/ Braun / Night Focus，支持 `#RRGGBB` 强调色覆盖与 Agent 受控覆盖。
+- **三个布局预设**：`standard_3col`（340/500/440）、`agent_wide`（300/640/340）、`focus_minimal`（300/980，隐藏右栏）。
+- **只读日历同步**：`.ics` 订阅与 CalDAV（Basic Auth + REPORT），支持基础 RRULE、本地缓存与失败回退。
+- **天气**：Open-Meteo 或自定义 Open-Meteo 兼容接口，磁盘缓存离线回退。
+- **聚焦倒计时**：1~120 分钟，`Space` 启停、方向键/滚轮/按钮调时、Shift ±5、归零呼吸提醒。
+- **电子宠物 Tick**：`sleep / typing / alert / happy` 四态。
+- **防残影**：夜间休眠降亮（鼠标/键盘临时唤醒）+ Pixel Shift 微像素偏移。
+- **Agent 协议**：本地 `127.0.0.1:18480` HTTP 接口 + `--mcp` stdio MCP Server；心跳超时自动回落。
+- **托盘常驻**：关闭窗口隐藏到托盘，托盘菜单可显示、聚焦、打开设置、退出。
+
+## 快速开始
+
+前置条件：
+
+- Node.js 20.19+（推荐 22 LTS）与 pnpm 11
+- Rust stable（rustup 默认工具链）
+- Tauri 系统依赖：Windows 需 MSVC Build Tools + WebView2 Runtime；macOS 需 Xcode Command Line Tools
+
+```bash
+pnpm install
+pnpm tauri dev        # 启动完整桌面应用（Vue + Rust）
+```
+
+只想看界面可以 `pnpm dev`：不启动 Rust 后端，前端会使用 Tauri mock 数据（存在 localStorage），方便调 UI。
+
+测试与构建：
+
+```bash
+pnpm test             # Vitest 前端单元/组件测试
+pnpm test:rust        # cargo test（Rust 单元测试）
+pnpm build            # vue-tsc + vite build
+pnpm tauri build      # 生成安装包（本机平台）
+```
+
+## 使用说明
+
+### 看板与快捷操作
+
+- 点击左上时钟或按 `Alt+F` 打开聚焦页（默认 `25:00`，IDLE 状态）。
+- 聚焦页：`Space` / 点击中央计时器启停；`←` / `→` 或滚轮调时；按住 `Shift` 每次 5 分钟；`Esc` 退出并重置；倒计时归零进入 `FINISHED` 并呼吸提醒。
+- 待办：输入标题回车添加；可填 DDL（`18:00` 或 `2026-12-20`）并标记紧急；单击选中，勾选完成；双击或 `Alt+P` 置顶；右上按钮删除。
+- `Alt+↑` / `Alt+↓` 在待办之间选择（仅在 DeskTick 窗口聚焦时生效，避免劫持系统 Alt+↑/↓）。
+- 中栏右上角按钮：立即同步日历、打开设置。
+- 切换模式、主题、多屏、热键等都在设置中完成；保存后立即应用。
+- 关闭窗口默认隐藏到托盘，托盘菜单的“退出”才会结束进程。
+- 热键可在设置中修改；`聚焦`/`置顶`是系统级全局快捷键，`上一项`/`下一项`只在窗口内生效。注册失败会在保存时以提醒显示。
+
+### 数据与缓存位置
+
+- 配置：Windows `%APPDATA%\DeskTick\config.json`；macOS `~/Library/Application Support/DeskTick/config.json`；Linux `~/.config/desktick/config.json`
+- 日程缓存 `cache_schedule.json`、天气缓存 `cache_weather.json` 与配置文件同目录
+- 待办列表与完成/置顶状态保存在 WebView `localStorage`（键 `desktick.todos.v1`）
+- 修改本地 HTTP 端口时：端口可用则立即重启本地服务，不可用则拒绝保存
+
+## 日历源
+
+设置 → 日历源 可添加多个只读来源：
+
+| 类型 | 说明 |
+| --- | --- |
+| `.ics` 订阅 | 填写 `https://.../xxx.ics`（WakeUp 课表导出、公开日历订阅等） |
+| `CalDAV` | 填写具体日历 URL 与 Basic Auth 用户名/应用专用密码（企业微信 / 飞书 / 钉钉等） |
+
+- 只解析 `VEVENT`，按本地“今日 `[00:00, 24:00)`”过滤，重叠今日的跨夜/全天事件也会显示。
+- 支持 `DTSTART` / `DTEND` / `DURATION`、`VALUE=DATE`、`TZID`、UTC 时间、`RRULE` 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`（含 MONTHLY/YEARLY 的序号写法如 `1MO`、`-1FR`）、`BYMONTHDAY`、`BYMONTH`，以及 `EXDATE`。
+- 不支持的规则会退化为单次事件或按已支持部分展开；不支持 `RECURRENCE-ID` 覆盖、`BYSETPOS`、`BYWEEKNO` 等高级 RRULE。带 `TZID` 的重复事件在跨夏令时场景可能沿用首次偏移（中国时区无影响）。
+- 缓存按源保存：某个源失败时保留它上一次成功的日程，并带错误提示；其余源继续更新。
+- CalDAV 直连你填写的日历 URL；不做自动发现（`.well-known` / PROPFIND），部分服务需要先复制具体日历集合 URL。响应体和 `.ics` 均限制 5 MB。
+
+## 天气
+
+- `provider: open-meteo` 使用 `https://api.open-meteo.com/v1/forecast`，默认城市北京（可在设置中改名称与经纬度）。
+- `provider: custom` 可填写 Open-Meteo **兼容**接口地址（返回 `current.temperature_2m`、`current.weather_code`、`daily.temperature_2m_max/min`）；留空时回退 Open-Meteo。
+- 独立刷新周期 `refreshMinutes`（默认 60）；失败时读取本地缓存并显示“缓存”标记，无缓存时界面显示占位。
+
+## 本地 HTTP API
+
+默认仅监听 `127.0.0.1:18480`（回环地址）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/health` | 服务状态、当前模式、版本、端口 |
+| GET | `/api/state` | 当前模式、生效主题/布局/强调色、Agent 状态、UI 覆盖、聚焦状态 |
+| POST | `/api/agent` | 更新 Agent 状态/进度/宠物/细节与 UI 覆盖；合法请求刷新心跳 |
+| POST | `/api/focus/start` | 打开聚焦倒计时并设置分钟数（1~120） |
+
+`POST /api/agent` 使用文档约定的 snake_case 载荷（字段均可选，出现才更新；`ui_override` 整体替换，传 `{}` 清空）：
+
+```bash
+curl -X POST http://127.0.0.1:18480/api/agent \
+  -H "Content-Type: application/json" \
+  -d '{"agent":{"status":"working","task_title":"解析 CalDAV","progress":30,"pet_mood":"typing"},"ui_override":{"theme":"braun","accent_color":"#EA4315","layout_preset":"agent_wide"}}'
+```
+
+- `status`: `idle | working | waiting_approval | done | error`
+- `pet_mood`: `sleep | typing | alert | happy`
+- `progress`: 0~100 整数
+- `accent_color`: 必须 `#RRGGBB`
+- `task_title` ≤ 200 字符、`detail` ≤ 2000 字符
+- 非法枚举、越界进度、非法颜色等返回 `400`，不会修改状态
+- 任何合法 POST（包括只带 `ui_override`）都会刷新心跳；超过 `agentTimeoutSeconds`（默认 600 秒）无心跳时自动回落 `idle + sleep` 并清空 UI 覆盖
+
+聚焦触发：
+
+```bash
+curl -X POST http://127.0.0.1:18480/api/focus/start \
+  -H "Content-Type: application/json" -d '{"minutes":25,"autoStart":true}'
+```
+
+`autoStart` 省略时默认为 `true`；`false` 时只打开聚焦页并停在 `IDLE`。聚焦状态在倒计时变化时由桌面端同步给后端，`GET /api/state` 可读到。
+
+## MCP（stdio）
+
+`desktick --mcp` 作为独立进程启动，通过 stdio JSON-RPC 与 MCP 客户端通信，并转发到正在运行的 DeskTick 本地 HTTP 服务（所以需要先启动桌面应用）。
+
+MCP 客户端配置示例（路径替换为实际可执行文件）：
+
+```json
+{
+  "mcpServers": {
+    "desktick": {
+      "command": "C:/Program Files/DeskTick/DeskTick.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+暴露的工具：
+
+| 工具 | 参数 | 说明 |
+| --- | --- | --- |
+| `set_agent_status` | `status`、`task_title`、`progress`、`pet_mood`、`detail`（至少一个） | 部分更新 Agent 状态并刷新心跳 |
+| `set_display_theme` | `theme`、`accent_color`、`layout_preset`（至少一个，可传 `null` 清除） | 与当前覆盖合并后提交，不影响其他覆盖项 |
+| `trigger_focus_session` | `minutes`（必填，1~120）、`auto_start`（默认 `true`） | 打开并（默认）开始聚焦倒计时 |
+
+支持 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。`desktick --mcp` 不会启动 WebView/Tauri 窗口。
+
+## 模拟 Agent 脚本
+
+```bash
+python scripts/mock_agent.py                 # 默认端口 18480，每隔 3 秒推送一次
+python scripts/mock_agent.py --interval 1 --focus 25
+python scripts/mock_agent.py --no-theme --no-reset
+```
+
+脚本依次演示 working → waiting_approval → done、主题/布局覆盖，然后复位并可选触发聚焦（要求先启动 DeskTick）。
+
+## 构建与发布
+
+- 本地：`pnpm tauri build`。Windows 生成 MSI 与 NSIS 安装包；macOS 生成 DMG/APP。
+- GitHub Actions：
+  - `.github/workflows/ci.yml`：前端 build/test 与 Windows Rust 测试。
+  - `.github/workflows/release.yml`：推送 `v*` tag 或手动触发，构建 Windows（MSI/NSIS）与 macOS（Apple Silicon / Intel DMG）并创建 **draft** Release；Windows 便携 exe 作为 `desktick-windows-portable` artifact 上传。
+- macOS 构建未签名：首次打开前执行 `xattr -cr /Applications/DeskTick.app`，或对下载的 dmg 执行 `xattr -cr ~/Downloads/DeskTick_*.dmg`。
+- 便携 exe 依赖系统已有 WebView2 Runtime。
+
+## 常见问题
+
+- **在受限终端/命令沙箱里直接运行 `src-tauri/target/.../desktick.exe` 报 `拒绝访问 (os error 5)` 或 WebView2 初始化失败？**
+  DeskTick 需要写入 `%APPDATA%\DeskTick`（配置/缓存）与 WebView2 数据目录（`%LOCALAPPDATA%\com.sirun.desktick`）。
+  某些命令沙箱会限制位于工作区内的可执行文件访问 AppData。可改用安装包，或从普通桌面/资源管理器启动，或把可执行文件放到工作区外再运行。
+- **启动后窗口不显示？** 检查系统托盘图标；关闭窗口默认隐藏到托盘，托盘菜单“退出”才会结束进程。
+
+## 已知限制与安全说明
+
+- 本地 HTTP 接口无鉴权，本机任意进程均可调用；这是按文档设计的取舍，仅绑定回环地址并严格校验字段。请在可信的本机环境运行。
+- CalDAV 用户名/密码以明文保存在 `config.json`（按文档要求），请使用应用专用密码并保护好本机账号。
+- 待办仅保存在本机 WebView 的 localStorage，不跨设备同步。
+- 详细文档审查结论与实现决策见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
+
+## 项目结构
+
+```text
+src/
+├── assets/pets/            # 4 态电子宠物 SVG
+├── themes/                 # obsidian / braun / night-focus CSS 变量
+├── components/             # LeftPane / CenterPane / RightPane / FocusOverlay /
+│                           # SettingsModal / AntiBurnOverlay（含测试）
+├── stores/                 # useBoardStore / useFocusStore / useAgentStore（含测试）
+├── lib/                    # api 封装、默认值、校验、时间与热键工具（含测试）
+├── types/protocol.ts       # 前后端共享类型
+├── App.vue / main.ts
+src-tauri/
+├── src/
+│   ├── main.rs             # 入口与 --mcp 分流
+│   ├── lib.rs              # Tauri 启动、托盘、热键、后台任务
+│   ├── commands.rs         # IPC 命令
+│   ├── config.rs           # AppConfig 持久化与校验
+│   ├── protocol.rs         # Agent/Focus 协议与校验
+│   ├── state.rs            # 共享运行期状态
+│   ├── calendar_sync.rs    # ICS / CalDAV / RRULE / 缓存
+│   ├── weather_service.rs  # 天气与缓存
+│   ├── local_server.rs     # Axum 本地 HTTP 与心跳看门狗
+│   ├── mcp_bridge.rs       # stdio MCP Server
+│   ├── hotkeys.rs          # 全局快捷键
+│   ├── window.rs           # 多屏/置顶窗口操作
+│   ├── scheduler.rs        # 周期刷新
+│   └── main.rs
+├── Cargo.toml / tauri.conf.json / capabilities / icons
+scripts/mock_agent.py
+.github/workflows/ci.yml, release.yml
+docs/IMPLEMENTATION_PLAN.md
+```
+
+## License
+
+MIT © 2026 Sirun

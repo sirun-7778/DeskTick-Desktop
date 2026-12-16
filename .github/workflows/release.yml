@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.artifact }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ""
+            target: ""
+            artifact: windows
+          - platform: macos-latest
+            args: "--target aarch64-apple-darwin"
+            target: aarch64-apple-darwin
+            artifact: macos-arm64
+          - platform: macos-latest
+            args: "--target x86_64-apple-darwin"
+            target: x86_64-apple-darwin
+            artifact: macos-x64
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Add Rust target
+        if: matrix.target != ''
+        run: rustup target add ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and publish draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "DeskTick v__VERSION__"
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+          releaseBody: |
+            # DeskTick v__VERSION__
+
+            开源跨平台桌面效率看板与 AI Agent 伴侣。
+
+            ## 安装
+
+            **Windows**
+            - `.msi` / NSIS `-setup.exe` 安装包。
+            - 便携版 exe 由本 workflow 的 `desktick-windows-portable` artifact 提供（需要系统已有 WebView2 Runtime）。
+
+            **macOS**（未签名构建）
+            - 下载对应架构的 `.dmg`（Apple Silicon / Intel）。
+            - 首次打开若被 Gatekeeper 拦截，请执行：
+              ```bash
+              xattr -cr /Applications/DeskTick.app
+              ```
+              或对下载的 dmg 执行 `xattr -cr ~/Downloads/DeskTick_*.dmg` 后重新打开。
+
+            ## 说明
+            - 默认本地 HTTP：`http://127.0.0.1:18480`
+            - MCP（stdio）：`desktick --mcp`
+            - 更多说明见仓库 README。
+
+      - name: Prepare portable exe
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path portable | Out-Null
+          Copy-Item "src-tauri\target\release\desktick.exe" "portable\DeskTick_windows_x64_portable.exe"
+
+      - name: Upload portable exe artifact
+        if: matrix.platform == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktick-windows-portable
+          path: portable/*.exe

@@ -1,0 +1,20 @@
+[data-theme="night-focus"] {
+  --bg-canvas: #060d16;
+  --bg-panel: #0d192b;
+  --bg-card-hover: #15263f;
+  --bg-inset: #0a1524;
+  --border-subtle: #1e3454;
+  --border-strong: #2b4a72;
+  --text-primary: #e6f2ff;
+  --text-secondary: #84a8cc;
+  --text-muted: #5e7fa6;
+  --accent-primary: #00e599;
+  --accent-warning: #ffd60a;
+  --accent-danger: #ff4d6d;
+  --accent-primary-soft: rgba(0, 229, 153, 0.13);
+  --accent-primary-glow: rgba(0, 229, 153, 0.32);
+  --on-accent: #02140d;
+  --shadow-pane: 0 24px 52px rgba(0, 4, 12, 0.5);
+  --panel-gradient: linear-gradient(160deg, rgba(120, 180, 255, 0.06), rgba(255, 255, 255, 0) 46%);
+  --hero-bg: radial-gradient(circle at 72% 18%, rgba(0, 229, 153, 0.16), transparent 52%);
+}

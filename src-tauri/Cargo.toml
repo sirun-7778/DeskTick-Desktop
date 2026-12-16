@@ -1,0 +1,45 @@
+[package]
+name = "desktick"
+version = "0.1.0"
+description = "DeskTick - 开源跨平台桌面效率看板与 AI Agent 伴侣"
+authors = ["Sirun"]
+license = "MIT"
+repository = "https://github.com/sirun-7778/DeskTick-Desktop"
+edition = "2024"
+
+[lib]
+# The `_lib` suffix is needed to avoid a name collision with the binary on Windows.
+name = "desktick_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+dirs = "6"
+regex = "1"
+log = "0.4"
+env_logger = "0.11"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# 本机 MSVC 的调试记录在部分进程监控环境下会触发 D8050，dev 构建关闭调试信息。
+[profile.dev]
+debug = 0
+
+[profile.dev.build-override]
+debug = 0

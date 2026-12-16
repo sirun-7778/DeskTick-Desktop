@@ -1,0 +1,1012 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useBoardStore } from "@/stores/useBoardStore";
+import type {
+  AppConfig,
+  CalendarSource,
+  MonitorInfo,
+} from "@/types/protocol";
+import { defaultConfig } from "@/lib/defaults";
+import { isHexColor, validateConfig } from "@/lib/validation";
+import { listMonitors } from "@/lib/api";
+import { pad2 } from "@/lib/time";
+
+const emit = defineEmits<{ close: [] }>();
+
+const board = useBoardStore();
+
+function cloneConfig(cfg: AppConfig): AppConfig {
+  return JSON.parse(JSON.stringify(cfg)) as AppConfig;
+}
+
+function newSourceId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `calendar-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+const draft = ref<AppConfig>(cloneConfig(board.config));
+const monitors = ref<MonitorInfo[]>([]);
+const errors = ref<string[]>([]);
+const warnings = ref<string[]>([]);
+const saving = ref(false);
+const syncing = ref(false);
+const syncMessage = ref("");
+
+const hours = Array.from({ length: 24 }, (_, index) => index);
+
+const accentValue = computed({
+  get: () =>
+    draft.value.accentColorOverride && isHexColor(draft.value.accentColorOverride)
+      ? draft.value.accentColorOverride
+      : "#ff6b00",
+  set: (value: string) => {
+    draft.value.accentColorOverride = value;
+  },
+});
+
+const accentLabel = computed(
+  () => draft.value.accentColorOverride || "跟随主题",
+);
+
+function normalizeForSave(source: AppConfig): AppConfig {
+  const next = cloneConfig(source);
+  next.accentColorOverride = next.accentColorOverride?.trim() || null;
+  next.examOrMilestoneTitle = next.examOrMilestoneTitle?.trim() || null;
+  next.examOrMilestoneDate = next.examOrMilestoneDate?.trim() || null;
+  next.weather.cityName = next.weather.cityName.trim();
+  next.weather.customApiUrl = next.weather.customApiUrl?.trim() || null;
+  next.hotkeys = {
+    toggleFocus: next.hotkeys.toggleFocus.trim(),
+    togglePin: next.hotkeys.togglePin.trim(),
+    selectPrev: next.hotkeys.selectPrev.trim(),
+    selectNext: next.hotkeys.selectNext.trim(),
+  };
+  next.calendars = next.calendars.map((calendar) => ({
+    ...calendar,
+    name: calendar.name.trim(),
+    url: calendar.url.trim(),
+    username: calendar.username?.trim() || null,
+    password: calendar.password || null,
+  }));
+  return next;
+}
+
+function addCalendar(): void {
+  const source: CalendarSource = {
+    id: newSourceId(),
+    name: "",
+    type: "ics",
+    url: "",
+    username: null,
+    password: null,
+    enabled: true,
+    syncIntervalMinutes: 10,
+  };
+  draft.value.calendars.push(source);
+  errors.value = [];
+  warnings.value = [];
+}
+
+function removeCalendar(index: number): void {
+  draft.value.calendars.splice(index, 1);
+  errors.value = [];
+  warnings.value = [];
+}
+
+function restoreDefaults(): void {
+  const calendars = draft.value.calendars.map((calendar) => ({ ...calendar }));
+  draft.value = { ...defaultConfig(), calendars };
+  errors.value = [];
+  warnings.value = [];
+  syncMessage.value = "";
+}
+
+async function save(): Promise<void> {
+  const next = normalizeForSave(draft.value);
+  const validationErrors = validateConfig(next);
+  if (validationErrors.length > 0) {
+    errors.value = validationErrors;
+    warnings.value = [];
+    return;
+  }
+  saving.value = true;
+  errors.value = [];
+  warnings.value = [];
+  try {
+    const resultWarnings = await board.saveConfig(next);
+    draft.value = cloneConfig(board.config);
+    warnings.value = resultWarnings;
+    if (resultWarnings.length === 0) {
+      emit("close");
+    }
+  } catch (error) {
+    errors.value = (error instanceof Error ? error.message : String(error))
+      .split("\n")
+      .filter(Boolean);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function syncNow(): Promise<void> {
+  syncing.value = true;
+  syncMessage.value = "";
+  try {
+    const schedule = await board.syncCalendars();
+    await board.syncWeather();
+    syncMessage.value =
+      schedule.errors.length > 0
+        ? `同步完成，${schedule.errors.length} 个日历源失败（使用已保存配置）`
+        : "同步完成（使用已保存配置）";
+  } catch (error) {
+    syncMessage.value = `同步失败：${
+      error instanceof Error ? error.message : String(error)
+    }`;
+  } finally {
+    syncing.value = false;
+  }
+}
+
+function close(): void {
+  emit("close");
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    close();
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener("keydown", onKeydown);
+  try {
+    monitors.value = await listMonitors();
+  } catch {
+    monitors.value = [];
+  }
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", onKeydown);
+});
+</script>
+
+<template>
+  <div class="settings-overlay" data-testid="settings-modal">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-label="DeskTick 设置">
+      <header class="modal-head">
+        <div>
+          <h2>设置</h2>
+          <p>DeskTick 配置中心 · 保存后立即应用</p>
+        </div>
+        <button
+          class="icon-btn"
+          type="button"
+          title="关闭"
+          aria-label="关闭设置"
+          data-testid="settings-close"
+          @click="close"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </header>
+
+      <div class="modal-scroll">
+        <div v-if="errors.length > 0" class="notice error" role="alert">
+          <div v-for="message in errors" :key="message">· {{ message }}</div>
+        </div>
+        <div v-if="warnings.length > 0" class="notice warning">
+          <div>配置已保存，但有以下提醒：</div>
+          <div v-for="message in warnings" :key="message">· {{ message }}</div>
+        </div>
+
+        <section class="section">
+          <h3>场景与外观</h3>
+          <div class="grid-3">
+            <label class="field">
+              <span class="field-label">场景模式</span>
+              <select v-model="draft.mode" class="field-input">
+                <option value="work">上班模式（work）</option>
+                <option value="study">学生模式（study）</option>
+                <option value="agent">Agent 模式（agent）</option>
+              </select>
+              <span class="field-hint">决定左栏倒计时槽位与默认展示内容。</span>
+            </label>
+            <label class="field">
+              <span class="field-label">主题皮肤</span>
+              <select v-model="draft.theme" class="field-input">
+                <option value="obsidian">Obsidian · 暗黑极简</option>
+                <option value="braun">Braun · 博朗工业</option>
+                <option value="night-focus">Night Focus · 高对比专注</option>
+              </select>
+              <span class="field-hint">Agent 可通过 ui_override 临时覆盖。</span>
+            </label>
+            <label class="field">
+              <span class="field-label">布局预设</span>
+              <select v-model="draft.layoutPreset" class="field-input">
+                <option value="standard_3col">标准三栏 340 / 500 / 440</option>
+                <option value="agent_wide">Agent 宽屏 300 / 640 / 340</option>
+                <option value="focus_minimal">极简专注 300 / 980（隐藏右栏）</option>
+              </select>
+              <span class="field-hint">1280×480 基准画布内等比铺排。</span>
+            </label>
+          </div>
+          <div class="field">
+            <span class="field-label">强调色覆盖</span>
+            <div class="accent-row">
+              <input
+                v-model="accentValue"
+                class="color-input"
+                type="color"
+                aria-label="强调色"
+              />
+              <span class="accent-value mono">{{ accentLabel }}</span>
+              <button
+                v-if="draft.accentColorOverride"
+                class="ghost-btn small-btn"
+                type="button"
+                @click="draft.accentColorOverride = null"
+              >
+                清除覆盖
+              </button>
+            </div>
+            <span class="field-hint">只覆盖 --accent-primary，需为 #RRGGBB；其余边框与背景维持当前主题。</span>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>目标倒计时</h3>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field-label">考试 / 目标名称</span>
+              <input
+                v-model="draft.examOrMilestoneTitle"
+                class="field-input"
+                type="text"
+                maxlength="40"
+                placeholder="如 考研初试 / 项目上线"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">目标日期</span>
+              <input
+                v-model="draft.examOrMilestoneDate"
+                class="field-input"
+                type="date"
+              />
+              <span class="field-hint">学生模式下显示；按本地时区当日计算天数。</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>天气</h3>
+          <div class="grid-3">
+            <label class="field">
+              <span class="field-label">服务</span>
+              <select v-model="draft.weather.provider" class="field-input">
+                <option value="open-meteo">Open-Meteo</option>
+                <option value="custom">自定义（Open-Meteo 兼容）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">城市名称</span>
+              <input
+                v-model="draft.weather.cityName"
+                class="field-input"
+                type="text"
+                maxlength="40"
+                placeholder="北京"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">刷新周期（分钟）</span>
+              <input
+                v-model.number="draft.weather.refreshMinutes"
+                class="field-input"
+                type="number"
+                min="1"
+                max="1440"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">纬度</span>
+              <input
+                v-model.number="draft.weather.latitude"
+                class="field-input"
+                type="number"
+                step="0.0001"
+                min="-90"
+                max="90"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">经度</span>
+              <input
+                v-model.number="draft.weather.longitude"
+                class="field-input"
+                type="number"
+                step="0.0001"
+                min="-180"
+                max="180"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">自定义接口地址</span>
+              <input
+                v-model="draft.weather.customApiUrl"
+                class="field-input"
+                type="url"
+                placeholder="仅自定义服务时使用"
+              />
+            </label>
+          </div>
+          <span class="field-hint">离线时自动回退到本地缓存；接口需返回 Open-Meteo 的 current / daily 结构。</span>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h3>日历源（只读）</h3>
+            <button class="ghost-btn" type="button" @click="addCalendar">
+              + 添加日历源
+            </button>
+          </div>
+          <p class="section-hint">
+            .ics 订阅与 CalDAV 同步均只读拉取；CalDAV 使用 Basic Auth，请填日历 URL，
+            企业微信 / 飞书 / 钉钉请使用应用专用密码。同步结果按源缓存在本地。
+          </p>
+          <div v-if="draft.calendars.length === 0" class="empty-sources">
+            还没有日历源，添加后会按周期自动同步今日日程。
+          </div>
+          <div
+            v-for="(source, index) in draft.calendars"
+            :key="source.id"
+            class="source-card"
+          >
+            <div class="source-top">
+              <span class="source-index mono">#{{ index + 1 }}</span>
+              <label class="check-inline">
+                <input v-model="source.enabled" type="checkbox" />
+                启用
+              </label>
+              <button
+                class="ghost-btn danger small-btn"
+                type="button"
+                @click="removeCalendar(index)"
+              >
+                删除
+              </button>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span class="field-label">名称</span>
+                <input
+                  v-model="source.name"
+                  class="field-input"
+                  type="text"
+                  maxlength="40"
+                  placeholder="如 企业微信"
+                />
+              </label>
+              <label class="field">
+                <span class="field-label">类型</span>
+                <select v-model="source.type" class="field-input">
+                  <option value="ics">ICS 订阅（.ics）</option>
+                  <option value="caldav">CalDAV</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">同步周期（分钟）</span>
+                <input
+                  v-model.number="source.syncIntervalMinutes"
+                  class="field-input"
+                  type="number"
+                  min="1"
+                  max="1440"
+                />
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">地址</span>
+              <input
+                v-model="source.url"
+                class="field-input"
+                type="url"
+                placeholder="https://.../calendar.ics 或 CalDAV 日历 URL"
+              />
+            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field-label">用户名（CalDAV）</span>
+                <input
+                  v-model="source.username"
+                  class="field-input"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Basic Auth 用户名"
+                />
+              </label>
+              <label class="field">
+                <span class="field-label">密码 / 应用专用密码</span>
+                <input
+                  v-model="source.password"
+                  class="field-input"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder="保存在本地 config.json"
+                />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>窗口与多屏</h3>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field-label">目标显示器</span>
+              <select v-model="draft.targetMonitorIndex" class="field-input">
+                <option :value="null">窗口模式（不强制全屏）</option>
+                <option
+                  v-for="monitor in monitors"
+                  :key="monitor.index"
+                  :value="monitor.index"
+                >
+                  {{ monitor.index + 1 }}. {{ monitor.name || "显示器" }} ·
+                  {{ monitor.width }}×{{ monitor.height
+                  }}{{ monitor.isPrimary ? " · 主屏" : "" }}
+                </option>
+              </select>
+              <span class="field-hint">
+                {{ monitors.length > 0 ? `检测到 ${monitors.length} 台显示器；` : "" }}全屏时内容按 8:3 等比居中。
+              </span>
+            </label>
+            <label class="check-field">
+              <input v-model="draft.alwaysOnTop" type="checkbox" />
+              <span>窗口置顶（always on top）</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>快捷键</h3>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field-label">聚焦倒计时 · 全局</span>
+              <input v-model="draft.hotkeys.toggleFocus" class="field-input mono" type="text" placeholder="Alt+F" />
+            </label>
+            <label class="field">
+              <span class="field-label">置顶选中待办 · 全局</span>
+              <input v-model="draft.hotkeys.togglePin" class="field-input mono" type="text" placeholder="Alt+P" />
+            </label>
+            <label class="field">
+              <span class="field-label">选择上一项 · 窗口内</span>
+              <input v-model="draft.hotkeys.selectPrev" class="field-input mono" type="text" placeholder="Alt+Up" />
+            </label>
+            <label class="field">
+              <span class="field-label">选择下一项 · 窗口内</span>
+              <input v-model="draft.hotkeys.selectNext" class="field-input mono" type="text" placeholder="Alt+Down" />
+            </label>
+          </div>
+          <span class="field-hint">
+            形如 Alt+F、Ctrl+Shift+K。焦点与置顶为系统级全局快捷键，保存时会校验注册结果；
+            上下选择只在 DeskTick 窗口聚焦时生效，避免劫持系统 Alt+↑/↓。
+          </span>
+        </section>
+
+        <section class="section">
+          <h3>夜间休眠与防残影</h3>
+          <div class="grid-2">
+            <label class="check-field">
+              <input v-model="draft.nightSleep.enabled" type="checkbox" />
+              <span>启用夜间休眠降亮</span>
+            </label>
+            <label class="check-field">
+              <input v-model="draft.pixelShift.enabled" type="checkbox" />
+              <span>启用微像素偏移（Pixel Shift）</span>
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span class="field-label">休眠开始</span>
+              <select v-model.number="draft.nightSleep.startHour" class="field-input">
+                <option v-for="hour in hours" :key="hour" :value="hour">{{ pad2(hour) }}:00</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">休眠结束</span>
+              <select v-model.number="draft.nightSleep.endHour" class="field-input">
+                <option v-for="hour in hours" :key="hour" :value="hour">{{ pad2(hour) }}:00</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">临时唤醒（秒）</span>
+              <input
+                v-model.number="draft.nightSleep.wakeSeconds"
+                class="field-input"
+                type="number"
+                min="1"
+                max="3600"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">休眠时内容可见度 {{ Math.round(draft.nightSleep.dimOpacity * 100) }}%</span>
+              <input
+                v-model.number="draft.nightSleep.dimOpacity"
+                type="range"
+                min="0.05"
+                max="0.95"
+                step="0.01"
+                class="range-input"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">像素偏移周期（分钟）</span>
+              <input
+                v-model.number="draft.pixelShift.intervalMinutes"
+                class="field-input"
+                type="number"
+                min="1"
+                max="1440"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">最大偏移（像素）</span>
+              <input
+                v-model.number="draft.pixelShift.maxOffsetPx"
+                class="field-input"
+                type="number"
+                min="0"
+                max="8"
+              />
+            </label>
+          </div>
+          <span class="field-hint">
+            休眠支持跨午夜区间（如 23 点至次日 7 点）；鼠标 / 键盘操作会临时唤醒。
+          </span>
+        </section>
+
+        <section class="section">
+          <h3>Agent 与本地服务</h3>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field-label">心跳超时（秒）</span>
+              <input
+                v-model.number="draft.agentTimeoutSeconds"
+                class="field-input"
+                type="number"
+                min="10"
+                max="86400"
+              />
+              <span class="field-hint">超过该时间未收到 /api/agent 请求，自动回落 idle + sleep。</span>
+            </label>
+            <label class="field">
+              <span class="field-label">本地 HTTP 端口</span>
+              <input
+                v-model.number="draft.localHttpPort"
+                class="field-input"
+                type="number"
+                min="1024"
+                max="65535"
+                data-testid="settings-port"
+              />
+              <span class="field-hint">修改后若端口可用会立即重启本地服务；仅绑定 127.0.0.1。</span>
+            </label>
+          </div>
+          <div class="endpoint-box">
+            <div class="endpoint-row">
+              <span class="field-label">本地接口</span>
+              <code>http://127.0.0.1:{{ draft.localHttpPort }}</code>
+            </div>
+            <div class="endpoint-row">
+              <span class="field-label">MCP 启动命令</span>
+              <code>desktick --mcp</code>
+            </div>
+            <p class="section-hint">
+              GET /health · GET /api/state · POST /api/agent · POST /api/focus/start。
+              更多用法见 README 与 scripts/mock_agent.py。
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <footer class="modal-foot">
+        <div class="sync-area">
+          <button class="ghost-btn" type="button" :disabled="syncing" @click="syncNow">
+            {{ syncing ? "同步中…" : "立即同步" }}
+          </button>
+          <span class="sync-note">{{ syncMessage || "使用已保存的配置同步日历与天气" }}</span>
+        </div>
+        <div class="actions">
+          <button class="ghost-btn" type="button" @click="restoreDefaults">
+            恢复默认（保留日历）
+          </button>
+          <button class="ghost-btn" type="button" @click="close">取消</button>
+          <button
+            class="primary-btn"
+            type="button"
+            :disabled="saving"
+            data-testid="settings-save"
+            @click="save"
+          >
+            {{ saving ? "保存中…" : "保存" }}
+          </button>
+        </div>
+      </footer>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 3, 5, 0.62);
+  backdrop-filter: blur(8px);
+  animation: settings-in 160ms ease-out;
+}
+
+.modal-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  background-color: var(--bg-panel);
+  background-image: var(--panel-gradient);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+.modal-head p {
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.modal-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px 22px;
+  overflow-y: auto;
+}
+
+.notice {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.notice.error {
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--accent-danger);
+}
+
+.notice.warning {
+  border: 1px solid color-mix(in srgb, var(--accent-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-warning) 10%, transparent);
+  color: var(--accent-warning);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.section:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.section h3 {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.section-hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.field-hint {
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.field-input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  color-scheme: dark;
+  font-size: 12px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.field-input.mono {
+  font-family: var(--font-mono);
+}
+
+.field-input::placeholder {
+  color: var(--text-muted);
+}
+
+.field-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  background: var(--bg-panel);
+}
+
+.range-input {
+  width: 100%;
+  accent-color: var(--accent-primary);
+}
+
+.accent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.color-input {
+  width: 40px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-inset);
+  cursor: pointer;
+}
+
+.accent-value {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.small-btn {
+  padding: 4px 9px;
+  font-size: 10.5px;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.check-field input,
+.check-inline input {
+  accent-color: var(--accent-primary);
+}
+
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.empty-sources {
+  padding: 16px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.source-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-inset);
+}
+
+.source-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.source-top .danger {
+  margin-left: auto;
+}
+
+.source-index {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.danger:hover {
+  border-color: var(--accent-danger);
+  color: var(--accent-danger);
+}
+
+.endpoint-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-inset);
+}
+
+.endpoint-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.endpoint-row code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 22px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.sync-area {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sync-note {
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.primary-btn {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 9px;
+  background: var(--accent-primary);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  transition: filter var(--transition-fast), transform var(--transition-fast);
+}
+
+.primary-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 760px) {
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-overlay {
+    animation: none;
+  }
+}
+</style>

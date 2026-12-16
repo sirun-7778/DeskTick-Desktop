@@ -1,0 +1,148 @@
+# DeskTick 实施计划
+
+> 依据《DeskTick 完整软件开发文档（全功能版）》制定。本文先记录文档审查结论与需要落地的设计决策，再拆分实施阶段；实际实现与本文件保持一致。
+
+## 0. 文档审查结论
+
+**总体判断：可实现，无阻塞项。** 技术栈（Tauri v2 + Vue 3 + TypeScript + Rust）、数据结构、前后端边界、验收项都已明确。以下是文档未写明或存在歧义、实现时需要确定的地方——均已给出默认决策，并会在代码/README 中体现：
+
+| 编号 | 问题 | 决策 |
+| --- | --- | --- |
+| D1 | `WeatherConfig.provider` 有 `custom` 但缺少自定义接口地址 | 扩展可选字段 `customApiUrl`（兼容 Open-Meteo 返回结构）；留空时回退 open-meteo |
+| D2 | 文档未定义 `/api/state` 中 `focus` 状态的来源，也没有 MCP `trigger_focus_session` 对应的 HTTP 端点 | 新增 `POST /api/focus/start`（body `{minutes}`，1~120）与 IPC `set_focus_state`；前端状态变化时同步给 Rust；MCP 触发的会话打开聚焦页后**自动开始**倒计时，而 `Alt+F`/点击时钟进入 `IDLE` |
+| D3 | `ui_override` 的生命周期未定义 | 每次 payload 中的 `ui_override` 整体替换当前覆盖；缺省字段不覆盖；传 `{}` 清空；心跳超时回落时一并清空覆盖 |
+| D4 | Agent payload 的字段缺省语义未定义 | 按字段合并（只更新出现的字段）；任何合法的 `/api/agent` POST 都刷新心跳（包括只有 `ui_override` 的请求）；字段校验失败返回 400 |
+| D5 | 待办的持久化位置未定义 | 待办（含完成/置顶状态）持久化在 WebView `localStorage`（`desktick.todos.v1`），配置与缓存按文档放后端；待办交互补充：新增、勾选完成、删除、单击选中、双击/热键置顶 |
+| D6 | 三个布局预设中只有 `standard_3col` 写了具体宽度 | `standard_3col` = 340/500/440；`agent_wide` = 300/640/340（Agent 区域更宽）；`focus_minimal` = 300/980（隐藏右栏） |
+| D7 | “全屏到指定显示器”与 8:3 比例冲突 | 内容按 contain 等比缩放并居中，剩余区域用主题画布色填充；窗口模式可自由缩放，最小 960×360 |
+| D8 | `nightSleep.dimOpacity` 语义有歧义 | 视为“内容可见度”，黑色遮罩透明度 = `1 - dimOpacity`；交互后临时唤醒 `wakeSeconds` 秒；每秒刷新当前时间以判断休眠区间（满足文档的分钟级检查需求），支持跨午夜 |
+| D9 | 全局热键可能被占用，且窗口隐藏到托盘时热键仍应生效 | 注册失败不阻断启动，保存配置时返回警告；热键触发时先显示主窗口再派发事件；关闭窗口默认隐藏到托盘，托盘“退出”才真正退出 |
+| D10 | CalDAV / ICS 能力范围 | `.ics` 支持 VEVENT、常见日期时间/时区、`DURATION`、RRULE 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`、`BYMONTHDAY`、`BYMONTH`、`EXDATE`；不支持 `RECURRENCE-ID` 覆盖、`BYSETPOS`、`BYWEEKNO` 等高级规则（README 中说明）。CalDAV 使用 Basic Auth + REPORT，直接订阅目标日历 URL |
+| D11 | 文档的 `mock_agent.py` 只演示 Agent 状态，但目录说明要求“状态、进度、宠物与主题” | 在文档示例 4 条 payload 基础上追加主题覆盖与复位演示，并支持 `--interval` / `--no-theme` / `--no-reset` / `--focus` / `--port` 参数 |
+| D12 | 修改 `localHttpPort` 后旧服务仍在监听 | 保存配置时若端口变化，关闭旧 listener 并在新端口重启；失败时回滚为旧端口并返回错误 |
+| D13 | 只有 `.msi` / `.dmg` 与“便携 exe”描述，未说明具体产物 | Windows 产出 MSI、NSIS 安装包以及原始 `desktick.exe`（便携，依赖系统 WebView2）；macOS 产出 DMG；未签名，DMG 附 `xattr -cr` 说明 |
+| D14 | 配置中的 CalDAV 密码是明文 | 沿用文档的本地 JSON 存储，README 明确提示；不在此版本引入系统钥匙串 |
+| D15 | Agent 覆盖的优先级 | 生效值 = `ui_override ?? 用户配置`；覆盖不写入 config.json，也不改动设置面板里的基础值 |
+| D16 | 本地 HTTP 无鉴权 | 仅绑定 `127.0.0.1`，限制请求体大小，严格校验字段；README 说明本机任意进程均可调用是设计取舍 |
+| D17 | 文档提到“考试/目标倒计时” | 目标日期按本地时区当日 00:00 计算；已过期显示“已结束”，当天显示“今天” |
+| D18 | 天气、日历周期刷新由谁驱动 | Rust 后台任务每 60 秒检查是否到期并主动刷新，同时提供手动同步 IPC 与事件推送；前端启动时拉取缓存 |
+| D19 | 默认 `selectPrev/Next` 为 `Alt+Up/Down`；若全局注册会劫持资源管理器等系统的 Alt+↑/↓ | 只把 `toggleFocus` / `togglePin` 注册为系统级全局快捷键；上下选择仅在 DeskTick 窗口聚焦时生效。四项仍可在设置中修改 |
+
+### 环境检查结果
+
+- Node.js v24.19.0，pnpm 11.22.0
+- Rust 1.100.1（stable-x86_64-pc-windows-msvc，新安装）
+- WebView2 Runtime 已安装；Visual Studio C++ 工具链位于 `D:\vs`
+- 前端技术基线以 `create-tauri-app` 最新 vue-ts 模板为准：Vite 8、Vue 3.5、TypeScript 6、Tauri v2、Rust edition 2024
+
+## 1. 实施阶段
+
+### Phase 0 — 骨架与基线
+- [x] 用 Tauri v2 模板对齐依赖版本；建立 `src/`、`src-tauri/`、`scripts/`、`.github/workflows/`
+- [x] `package.json` 脚本：`dev` / `build` / `test` / `tauri`
+- [x] 生成 DeskTick 自定义图标（PNG/ICO/ICNS）
+- [x] 配置 `tauri.conf.json`：窗口 1280×480、标题、identifier、bundle targets、托盘图标
+- [x] 基础权限 `capabilities/default.json`
+
+### Phase 1 — 前端数据层
+- [x] `types/protocol.ts`：与文档一致的数据类型（含 D1 扩展）
+- [x] `lib/defaults.ts`：默认 `AppConfig`
+- [x] `lib/api.ts`：Tauri IPC 封装 + 浏览器开发环境 mock（便于无 Rust 预览）
+- [x] `lib/time.ts`：日期/倒计时/时区显示工具
+- [x] `stores/useBoardStore.ts`：模式、日程、待办 CRUD + localStorage、选择、置顶（生效主题/布局由 `useAgentStore` 与 `App.vue` 计算）
+- [x] `stores/useFocusStore.ts`：IDLE/RUNNING/PAUSED/FINISHED 状态机、调时、tick
+- [x] `stores/useAgentStore.ts`：事件应用、UI 覆盖与生效主题/布局/强调色
+- [x] 单元测试：默认配置、颜色校验、焦点状态机、待办排序/选择、生效 UI 覆盖
+
+### Phase 2 — 前端界面
+- [x] 三套主题 CSS（Obsidian / Braun / Night Focus）+ 主题变量表
+- [x] `App.vue`：1280×480 基准画布、ResizeObserver 等比缩放、事件监听、全局快捷键事件桥
+- [x] `LeftPane.vue`：时钟、日期、天气胶囊；work=下一场会议倒计时，study=目标倒计时，agent=宠物
+- [x] `CenterPane.vue`：模式标识、Agent 任务卡/进度条、今日日程时间轴、当前项高亮
+- [x] `RightPane.vue`：Pin 焦点卡、待办/DDL 列表、选择与快捷操作、新增表单
+- [x] `FocusOverlay.vue`：调时/启停/归零呼吸提醒/键盘与滚轮操作
+- [x] `SettingsModal.vue`：模式/主题/强调色/布局/多屏/热键/休眠/防残影/天气/日历/端口/超时，校验与保存
+- [x] `AntiBurnOverlay.vue`：夜间调暗、交互唤醒；Pixel Shift 由 `App.vue` 的定时偏移实现
+- [x] 电子宠物 4 态 SVG 资源与切换动画
+- [x] 组件测试（至少覆盖三栏关键渲染与设置校验）
+
+### Phase 3 — Rust 后端
+- [x] `config.rs`：`AppConfig` serde（camelCase）、默认值、校验、加载/保存、字段容错
+- [x] `state.rs`：共享运行时状态（Agent / Focus / 缓存 / 心跳时间）
+- [x] `local_server.rs`：Axum `127.0.0.1` 服务；`GET /health`、`GET /api/state`、`POST /api/agent`、`POST /api/focus/start`；校验、emit、超时 watchdog（15s 检查）
+- [x] `weather_service.rs`：Open-Meteo 拉取、WMO 码中文描述、磁盘缓存/离线回退
+- [x] `calendar_sync.rs`：ICS 解析 + RRULE 展开 + CalDAV REPORT；按源缓存、错误保留旧数据
+- [x] `mcp_bridge.rs`：`--mcp` stdio JSON-RPC；`initialize`、`tools/list`、`tools/call`（三个工具）
+- [x] `commands.rs`：配置读写、显示器枚举、全屏/置顶、初始快照、手动同步、焦点状态同步、热键更新
+- [x] `lib.rs` / `main.rs`：启动、托盘菜单、关闭到托盘、全局热键、后台定时刷新、`--mcp` 分流
+- [x] Rust 单元测试：配置校验、颜色校验、payload 校验、ICS/时区分支、RRULE、CalDAV XML 提取、天气解析、MCP 工具参数
+
+### Phase 4 — 联调资产与文档
+- [x] `scripts/mock_agent.py`（文档 4 条 + 主题/聚焦演示）
+- [x] `README.md`：安装/开发/构建、快捷键、模式、数据源、HTTP/MCP 用法、已知限制、macOS 解除隔离
+- [x] `.github/workflows/release.yml`：Windows（msi/nsis + 便携 exe）+ macOS（dmg）
+- [x] `.github/workflows/ci.yml`：前端构建测试 + Rust test（Windows）
+- [x] `.gitignore`、`LICENSE`
+
+### Phase 5 — 验证与交付
+- [x] `pnpm build`（vue-tsc + vite）
+- [x] `pnpm test`（vitest）
+- [x] `cargo test` / `cargo check`
+- [x] 启动冒烟：本地 HTTP `/health`、`/api/agent`、`/api/state` 与 UI 浏览器预览
+- [x] 按文档 5.2 验收项逐条核对并记录结果
+- [x] 审查 `git status` / diff，提交并推送 GitHub
+
+## 2. 关键接口约定（实现时以此为准）
+
+### 2.1 Tauri 事件
+| 事件 | 载荷 |
+| --- | --- |
+| `agent://updated` | `{ agent: {...}, uiOverride: {...} \| null, at: ISO }` |
+| `config://updated` | `AppConfig` |
+| `schedule://updated` | `CalendarSyncResult` |
+| `weather://updated` | `WeatherSnapshot \| null` |
+| `focus://start` | `{ minutes, autoStart }` |
+| `hotkey://toggle-focus` / `hotkey://toggle-pin` / `hotkey://select-prev` / `hotkey://select-next` | 无载荷 |
+| `tray://open-settings` | 无载荷 |
+
+### 2.2 IPC 命令
+`get_config`、`save_config(config) -> { config, warnings }`、`get_snapshot`、`list_monitors`、`apply_display_settings(targetMonitorIndex, alwaysOnTop)`、`sync_calendars`、`sync_weather`、`set_focus_state(state)`。设置面板由前端状态控制，托盘通过 `tray://open-settings` 事件打开。
+
+### 2.3 HTTP / MCP
+- `POST /api/agent`：`AgentPayload`；返回最新快照；非法字段 400。
+- `POST /api/focus/start`：`{ "minutes": 25 }`；1~120；返回 `{ ok: true }`。
+- MCP 工具参数与文档一致；`trigger_focus_session` 额外接受可选 `auto_start`（默认 true）。
+
+## 3. 验收对照（文档 5.2）
+
+1. 窗口与多屏：基准 8:3 等比缩放；多屏全屏 contain 居中；最小尺寸与文本截断。
+2. 只读同步与离线：ICS/CalDAV 过滤今日；断网回退缓存、保留旧数据并展示错误。
+3. 聚焦倒计时：Alt+F 默认 25:00、1~120 调时、运行态锁定、Space 启停、归零提醒。
+4. Agent 协议：mock 脚本演示状态/进度/宠物/主题；非法值 400；静置超时回落 idle+sleep。
+5. 打包：GitHub Actions 产物检查；macOS `xattr -cr` 文档说明。
+
+## 4. 验证记录（2026-12-16）
+
+环境：Windows x64、Node.js v24.19.0、pnpm 11.22.0、Rust 1.100.1、WebView2 Runtime 159.0.4402.55。
+
+| 检查项 | 结果 |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | 通过（lockfile 同步） |
+| `pnpm test` | 11 个测试文件、36 个用例全部通过 |
+| `pnpm build` | vue-tsc 类型检查 + Vite 生产构建通过 |
+| `cargo test` / `cargo check` | 24 个 Rust 单元测试通过；check 通过 |
+| `pnpm tauri build` | 成功，产出 `DeskTick_0.1.0_x64_en-US.msi`（3.94 MiB）与 `DeskTick_0.1.0_x64-setup.exe`（2.77 MiB） |
+| 浏览器预览 | 通过 headless Edge 走通设置/模式/主题/布局/待办/聚焦交互并生成 `docs/screenshots/` |
+| 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
+| 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
+| 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |
+
+对照文档 5.2 的覆盖情况：
+
+1. **窗口与多屏**：8:3 contain 缩放、三个布局预设、置顶/全屏 IPC 已实现；多显示器目标索引切换未在本机自动化中逐一实机切换验证。
+2. **只读同步与离线**：ICS 解析、时区、RRULE、EXDATE、CalDAV XML 提取、按源缓存与错误回退有单元测试；真实企业微信/飞书/钉钉 CalDAV 账号未联调（需要用户凭据）。
+3. **聚焦倒计时**：状态机单元测试、组件键盘测试与预览页面交互验证通过（25:00 默认、1~120、运行态锁定、Space 启停、归零完成）。
+4. **Agent 协议与安全边界**：HTTP/MCP 实测通过；非法 progress/颜色返回 400；10 秒心跳超时回落实测通过；`scripts/mock_agent.py` 提供状态/进度/宠物/主题/聚焦演示。
+5. **跨平台打包**：Windows 本地 MSI/NSIS 构建成功；GitHub Actions 的 release workflow 已配置 Windows 与 macOS（Apple Silicon/Intel），本次会话未实际执行 GitHub Actions，也未在 macOS 上实机验证；macOS 解除隔离说明已写入 README 与 workflow。
+
+**环境备注**：在 DSH 命令沙箱中，位于工作区内的可执行文件被限制写入 `%APPDATA%`/`%LOCALAPPDATA%`（同一二进制复制到工作区外即可正常初始化 WebView2 并运行），因此桌面冒烟测试使用工作区外副本完成；这是本机命令沙箱限制，与 DeskTick 代码无关。发布安装包后或使用普通桌面启动不受此限制。

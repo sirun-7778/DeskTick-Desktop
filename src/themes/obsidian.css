@@ -1,0 +1,20 @@
+[data-theme="obsidian"] {
+  --bg-canvas: #09090b;
+  --bg-panel: #121215;
+  --bg-card-hover: #1a1a1f;
+  --bg-inset: #0e0e11;
+  --border-subtle: #27272a;
+  --border-strong: #3a3a40;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #6f6f78;
+  --accent-primary: #ff6b00;
+  --accent-warning: #f59e0b;
+  --accent-danger: #ef4444;
+  --accent-primary-soft: rgba(255, 107, 0, 0.14);
+  --accent-primary-glow: rgba(255, 107, 0, 0.35);
+  --on-accent: #170c02;
+  --shadow-pane: 0 24px 48px rgba(0, 0, 0, 0.42);
+  --panel-gradient: linear-gradient(160deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 45%);
+  --hero-bg: radial-gradient(circle at 72% 18%, rgba(255, 107, 0, 0.18), transparent 52%);
+}
