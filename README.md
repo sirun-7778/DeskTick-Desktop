@@ -167,10 +167,11 @@ python scripts/mock_agent.py --no-theme --no-reset
 
 ## 构建与发布
 
-- 本地：`pnpm tauri build`。Windows 生成 MSI 与 NSIS 安装包；macOS 生成 DMG/APP。
+- 本地：`pnpm tauri build`。Windows 生成 MSI 安装包（由 `tauri.windows.conf.json` 限定为 `msi`）；macOS 生成 DMG/APP。原始 `desktick.exe` 即便携版。
 - GitHub Actions：
   - `.github/workflows/ci.yml`：前端 build/test 与 Windows Rust 测试。
-  - `.github/workflows/release.yml`：推送 `v*` tag 或手动触发，构建 Windows（MSI/NSIS）与 macOS（Apple Silicon / Intel DMG）并创建 **draft** Release；Windows 便携 exe 作为 `desktick-windows-portable` artifact 上传。
+  - `.github/workflows/release.yml`：推送 `v*` tag 或手动触发，构建 Windows（MSI）与 macOS（Apple Silicon / Intel DMG）并创建 **draft** Release；Windows 便携 exe（原始 `desktick.exe`）作为 `desktick-windows-portable` artifact 上传。
+- **不使用 NSIS 安装器**：Tauri 的 currentUser NSIS 安装器在检测到已有 MSI 安装时会尝试卸载旧 MSI 再迁移，容易在权限/运行中状态下报错；按原文档 Windows 交付为 `MSI` + 便携 exe，因此本项目只发布这两者。
 - macOS 构建未签名：首次打开前执行 `xattr -cr /Applications/DeskTick.app`，或对下载的 dmg 执行 `xattr -cr ~/Downloads/DeskTick_*.dmg`。
 - 便携 exe 依赖系统已有 WebView2 Runtime。
 

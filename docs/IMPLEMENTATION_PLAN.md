@@ -20,7 +20,7 @@
 | D10 | CalDAV / ICS 能力范围 | `.ics` 支持 VEVENT、常见日期时间/时区、`DURATION`、RRULE 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`、`BYMONTHDAY`、`BYMONTH`、`EXDATE`；不支持 `RECURRENCE-ID` 覆盖、`BYSETPOS`、`BYWEEKNO` 等高级规则（README 中说明）。CalDAV 使用 Basic Auth + REPORT，直接订阅目标日历 URL |
 | D11 | 文档的 `mock_agent.py` 只演示 Agent 状态，但目录说明要求“状态、进度、宠物与主题” | 在文档示例 4 条 payload 基础上追加主题覆盖与复位演示，并支持 `--interval` / `--no-theme` / `--no-reset` / `--focus` / `--port` 参数 |
 | D12 | 修改 `localHttpPort` 后旧服务仍在监听 | 保存配置时若端口变化，关闭旧 listener 并在新端口重启；失败时回滚为旧端口并返回错误 |
-| D13 | 只有 `.msi` / `.dmg` 与“便携 exe”描述，未说明具体产物 | Windows 产出 MSI、NSIS 安装包以及原始 `desktick.exe`（便携，依赖系统 WebView2）；macOS 产出 DMG；未签名，DMG 附 `xattr -cr` 说明 |
+| D13 | 只有 `.msi` / `.dmg` 与“便携 exe”描述，未说明具体产物 | Windows 产出 MSI 安装包与原始 `desktick.exe`（便携，依赖系统 WebView2）；macOS 产出 DMG；未签名，DMG 附 `xattr -cr` 说明。**不提供 NSIS 安装器**：Tauri 的 currentUser NSIS 安装器在已安装 MSI 的机器上会尝试卸载/迁移旧 MSI，容易报错（实测 exe 安装器失败、MSI 成功），且原文档 Windows 交付就是 MSI + 便携 exe |
 | D14 | 配置中的 CalDAV 密码是明文 | 沿用文档的本地 JSON 存储，README 明确提示；不在此版本引入系统钥匙串 |
 | D15 | Agent 覆盖的优先级 | 生效值 = `ui_override ?? 用户配置`；覆盖不写入 config.json，也不改动设置面板里的基础值 |
 | D16 | 本地 HTTP 无鉴权 | 仅绑定 `127.0.0.1`，限制请求体大小，严格校验字段；README 说明本机任意进程均可调用是设计取舍 |
@@ -80,7 +80,7 @@
 ### Phase 4 — 联调资产与文档
 - [x] `scripts/mock_agent.py`（文档 4 条 + 主题/聚焦演示）
 - [x] `README.md`：安装/开发/构建、快捷键、模式、数据源、HTTP/MCP 用法、已知限制、macOS 解除隔离
-- [x] `.github/workflows/release.yml`：Windows（msi/nsis + 便携 exe）+ macOS（dmg）
+- [x] `.github/workflows/release.yml`：Windows（msi + 便携 exe）+ macOS（dmg）
 - [x] `.github/workflows/ci.yml`：前端构建测试 + Rust test（Windows）
 - [x] `.gitignore`、`LICENSE`
 
@@ -131,7 +131,7 @@
 | `pnpm test` | 11 个测试文件、36 个用例全部通过 |
 | `pnpm build` | vue-tsc 类型检查 + Vite 生产构建通过 |
 | `cargo test` / `cargo check` | 24 个 Rust 单元测试通过；check 通过 |
-| `pnpm tauri build` | 成功，产出 `DeskTick_0.1.0_x64_en-US.msi`（3.94 MiB）与 `DeskTick_0.1.0_x64-setup.exe`（2.77 MiB） |
+| `pnpm tauri build` | 成功，Windows 平台配置只产出 `DeskTick_0.1.0_x64_en-US.msi`（3.94 MiB）；NSIS `-setup.exe` 已移除 |
 | 浏览器预览 | 通过 headless Edge 走通设置/模式/主题/布局/待办/聚焦交互并生成 `docs/screenshots/` |
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
@@ -144,6 +144,6 @@
 2. **只读同步与离线**：ICS 解析、时区、RRULE、EXDATE、CalDAV XML 提取、按源缓存与错误回退有单元测试；真实企业微信/飞书/钉钉 CalDAV 账号未联调（需要用户凭据）。
 3. **聚焦倒计时**：状态机单元测试、组件键盘测试与预览页面交互验证通过（25:00 默认、1~120、运行态锁定、Space 启停、归零完成）。
 4. **Agent 协议与安全边界**：HTTP/MCP 实测通过；非法 progress/颜色返回 400；10 秒心跳超时回落实测通过；`scripts/mock_agent.py` 提供状态/进度/宠物/主题/聚焦演示。
-5. **跨平台打包**：Windows 本地 MSI/NSIS 构建成功；push 后 GitHub Actions CI（前端 + Rust）通过；release workflow 已配置 Windows 与 macOS（Apple Silicon/Intel），但本次未实际执行发布 workflow，也未在 macOS 上实机验证；macOS 解除隔离说明已写入 README 与 workflow。
+5. **跨平台打包**：Windows 本地 MSI 构建成功（NSIS 安装器已移除，Windows 只交付 MSI + 便携 exe）；push 后 GitHub Actions CI（前端 + Rust）通过；release workflow 已配置 Windows 与 macOS（Apple Silicon/Intel），但本次未实际执行发布 workflow，也未在 macOS 上实机验证；macOS 解除隔离说明已写入 README 与 workflow。
 
 **环境备注**：在 DSH 命令沙箱中，位于工作区内的可执行文件被限制写入 `%APPDATA%`/`%LOCALAPPDATA%`（同一二进制复制到工作区外即可正常初始化 WebView2 并运行），因此桌面冒烟测试使用工作区外副本完成；这是本机命令沙箱限制，与 DeskTick 代码无关。发布安装包后或使用普通桌面启动不受此限制。

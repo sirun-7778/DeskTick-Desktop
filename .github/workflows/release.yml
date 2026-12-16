@@ -17,15 +17,15 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: ""
+            args: "--bundles msi"
             target: ""
             artifact: windows
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            args: "--target aarch64-apple-darwin --bundles dmg"
             target: aarch64-apple-darwin
             artifact: macos-arm64
           - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
+            args: "--target x86_64-apple-darwin --bundles dmg"
             target: x86_64-apple-darwin
             artifact: macos-x64
 
@@ -70,8 +70,9 @@ jobs:
             ## 安装
 
             **Windows**
-            - `.msi` / NSIS `-setup.exe` 安装包。
+            - `.msi` 安装包（Tauri/WiX）。
             - 便携版 exe 由本 workflow 的 `desktick-windows-portable` artifact 提供（需要系统已有 WebView2 Runtime）。
+            - 不使用 NSIS 安装器：它会在已安装 MSI 的机器上尝试迁移并可能报错，按文档 Windows 交付为 MSI + 便携 exe。
 
             **macOS**（未签名构建）
             - 下载对应架构的 `.dmg`（Apple Silicon / Intel）。
