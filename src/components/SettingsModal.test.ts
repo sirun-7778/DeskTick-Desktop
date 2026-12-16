@@ -34,6 +34,23 @@ describe("SettingsModal", () => {
     wrapper.unmount();
   });
 
+  it("opens the guided calendar connection wizard", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useBoardStore();
+    const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    const connect = wrapper.findAll("button").find((button) => button.text().includes("连接日历"));
+    expect(connect).toBeTruthy();
+    await connect!.trigger("click");
+
+    expect(wrapper.find('[aria-label="连接日历"]').exists()).toBe(true);
+    expect(wrapper.findAll(".provider-card").length).toBe(6);
+    expect(wrapper.text()).toContain("滴答清单");
+    wrapper.unmount();
+  });
+
   it("rejects malformed hotkeys", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

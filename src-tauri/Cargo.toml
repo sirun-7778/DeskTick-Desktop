@@ -1,6 +1,6 @@
 [package]
 name = "desktick"
-version = "0.1.0"
+version = "0.1.1"
 description = "DeskTick - 开源跨平台桌面效率看板与 AI Agent 伴侣"
 authors = ["Sirun"]
 license = "MIT"

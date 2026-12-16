@@ -10,6 +10,7 @@ import { defaultConfig } from "@/lib/defaults";
 import { isHexColor, validateConfig } from "@/lib/validation";
 import { listMonitors } from "@/lib/api";
 import { pad2 } from "@/lib/time";
+import CalendarConnectWizard from "./CalendarConnectWizard.vue";
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -19,13 +20,6 @@ function cloneConfig(cfg: AppConfig): AppConfig {
   return JSON.parse(JSON.stringify(cfg)) as AppConfig;
 }
 
-function newSourceId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `calendar-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
 const draft = ref<AppConfig>(cloneConfig(board.config));
 const monitors = ref<MonitorInfo[]>([]);
 const errors = ref<string[]>([]);
@@ -33,6 +27,9 @@ const warnings = ref<string[]>([]);
 const saving = ref(false);
 const syncing = ref(false);
 const syncMessage = ref("");
+const wizardOpen = ref(false);
+const editingId = ref<string | null>(null);
+const calendarMessage = ref<{ kind: "ok" | "error"; text: string } | null>(null);
 
 const hours = Array.from({ length: 24 }, (_, index) => index);
 
@@ -73,24 +70,36 @@ function normalizeForSave(source: AppConfig): AppConfig {
   return next;
 }
 
-function addCalendar(): void {
-  const source: CalendarSource = {
-    id: newSourceId(),
-    name: "",
-    type: "ics",
-    url: "",
-    username: null,
-    password: null,
-    enabled: true,
-    syncIntervalMinutes: 10,
-  };
-  draft.value.calendars.push(source);
+function openCalendarWizard(): void {
   errors.value = [];
-  warnings.value = [];
+  calendarMessage.value = null;
+  wizardOpen.value = true;
+}
+
+function toggleEdit(id: string): void {
+  editingId.value = editingId.value === id ? null : id;
+}
+
+function sourceSummary(source: CalendarSource): string {
+  const address = source.url.replace(/^https?:\/\//i, "");
+  if (source.type === "caldav") {
+    return `${source.username || "未填账号"} · ${address}`;
+  }
+  return address;
+}
+
+function clearEditors(): void {
+  editingId.value = null;
+  errors.value = [];
 }
 
 function removeCalendar(index: number): void {
+  const removing = draft.value.calendars[index];
   draft.value.calendars.splice(index, 1);
+  if (removing && editingId.value === removing.id) {
+    editingId.value = null;
+  }
+  calendarMessage.value = null;
   errors.value = [];
   warnings.value = [];
 }
@@ -98,18 +107,19 @@ function removeCalendar(index: number): void {
 function restoreDefaults(): void {
   const calendars = draft.value.calendars.map((calendar) => ({ ...calendar }));
   draft.value = { ...defaultConfig(), calendars };
-  errors.value = [];
+  clearEditors();
   warnings.value = [];
   syncMessage.value = "";
+  calendarMessage.value = null;
 }
 
-async function save(): Promise<void> {
+async function persistDraft(closeOnSuccess: boolean): Promise<boolean> {
   const next = normalizeForSave(draft.value);
   const validationErrors = validateConfig(next);
   if (validationErrors.length > 0) {
     errors.value = validationErrors;
     warnings.value = [];
-    return;
+    return false;
   }
   saving.value = true;
   errors.value = [];
@@ -118,15 +128,61 @@ async function save(): Promise<void> {
     const resultWarnings = await board.saveConfig(next);
     draft.value = cloneConfig(board.config);
     warnings.value = resultWarnings;
-    if (resultWarnings.length === 0) {
+    if (closeOnSuccess && resultWarnings.length === 0) {
       emit("close");
     }
+    return true;
   } catch (error) {
     errors.value = (error instanceof Error ? error.message : String(error))
       .split("\n")
       .filter(Boolean);
+    return false;
   } finally {
     saving.value = false;
+  }
+}
+
+async function save(): Promise<void> {
+  await persistDraft(true);
+}
+
+async function connectCalendar(source: CalendarSource): Promise<void> {
+  wizardOpen.value = false;
+  editingId.value = null;
+  calendarMessage.value = null;
+  draft.value.calendars.push(source);
+  syncMessage.value = "";
+
+  const saved = await persistDraft(false);
+  if (!saved) {
+    calendarMessage.value = { kind: "error", text: "请先修正上方标出的配置错误，再重新连接。" };
+    return;
+  }
+
+  syncing.value = true;
+  calendarMessage.value = { kind: "ok", text: `正在连接「${source.name}」…` };
+  try {
+    const schedule = await board.syncCalendars();
+    const sourceError = schedule.errors.find((error) => error.sourceId === source.id);
+    if (sourceError) {
+      calendarMessage.value = {
+        kind: "error",
+        text: `已保存「${source.name}」，但连接失败：${sourceError.message}`,
+      };
+      return;
+    }
+    const count = schedule.items.filter((item) => item.sourceName === source.name).length;
+    calendarMessage.value = {
+      kind: "ok",
+      text: `已连接「${source.name}」：今天读取到 ${count} 个日程。`,
+    };
+  } catch (error) {
+    calendarMessage.value = {
+      kind: "error",
+      text: `已保存「${source.name}」，但同步失败：${error instanceof Error ? error.message : String(error)}`,
+    };
+  } finally {
+    syncing.value = false;
   }
 }
 
@@ -156,7 +212,11 @@ function close(): void {
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
     event.preventDefault();
-    close();
+    if (wizardOpen.value) {
+      wizardOpen.value = false;
+    } else {
+      close();
+    }
   }
 }
 
@@ -351,17 +411,25 @@ onUnmounted(() => {
 
         <section class="section">
           <div class="section-head">
-            <h3>日历源（只读）</h3>
-            <button class="ghost-btn" type="button" @click="addCalendar">
-              + 添加日历源
+            <h3>日历与日程（只读）</h3>
+            <button class="ghost-btn" type="button" @click="openCalendarWizard">
+              + 连接日历
             </button>
           </div>
           <p class="section-hint">
-            .ics 订阅与 CalDAV 同步均只读拉取；CalDAV 使用 Basic Auth，请填日历 URL，
-            企业微信 / 飞书 / 钉钉请使用应用专用密码。同步结果按源缓存在本地。
+            支持飞书、企业微信、钉钉、滴答清单以及其他日历订阅。只读同步，不会修改你的日历；
+            点「连接日历」按步骤操作即可。
           </p>
+          <div
+            v-if="calendarMessage"
+            class="connection-result"
+            :class="calendarMessage.kind"
+            role="status"
+          >
+            {{ calendarMessage.text }}
+          </div>
           <div v-if="draft.calendars.length === 0" class="empty-sources">
-            还没有日历源，添加后会按周期自动同步今日日程。
+            还没有连接日历。点右上角「连接日历」，选你正在使用的应用，照着步骤连接。
           </div>
           <div
             v-for="(source, index) in draft.calendars"
@@ -370,10 +438,19 @@ onUnmounted(() => {
           >
             <div class="source-top">
               <span class="source-index mono">#{{ index + 1 }}</span>
+              <span class="source-type">{{ source.type === "caldav" ? "CalDAV" : "ICS 订阅" }}</span>
+              <strong class="source-name">{{ source.name || "未命名日历" }}</strong>
               <label class="check-inline">
                 <input v-model="source.enabled" type="checkbox" />
                 启用
               </label>
+              <button
+                class="ghost-btn small-btn"
+                type="button"
+                @click="toggleEdit(source.id)"
+              >
+                {{ editingId === source.id ? "收起" : "编辑" }}
+              </button>
               <button
                 class="ghost-btn danger small-btn"
                 type="button"
@@ -382,65 +459,63 @@ onUnmounted(() => {
                 删除
               </button>
             </div>
-            <div class="grid-3">
+            <div class="source-summary">{{ sourceSummary(source) }}</div>
+            <div v-if="editingId === source.id" class="source-edit">
+              <div class="grid-2">
+                <label class="field">
+                  <span class="field-label">显示名称</span>
+                  <input
+                    v-model="source.name"
+                    class="field-input"
+                    type="text"
+                    maxlength="40"
+                  />
+                </label>
+                <label class="field">
+                  <span class="field-label">同步周期（分钟）</span>
+                  <input
+                    v-model.number="source.syncIntervalMinutes"
+                    class="field-input"
+                    type="number"
+                    min="1"
+                    max="1440"
+                  />
+                </label>
+              </div>
               <label class="field">
-                <span class="field-label">名称</span>
+                <span class="field-label">
+                  {{ source.type === "caldav" ? "服务器地址 / 日历地址" : "订阅链接" }}
+                </span>
                 <input
-                  v-model="source.name"
+                  v-model="source.url"
                   class="field-input"
-                  type="text"
-                  maxlength="40"
-                  placeholder="如 企业微信"
+                  type="url"
                 />
               </label>
-              <label class="field">
-                <span class="field-label">类型</span>
-                <select v-model="source.type" class="field-input">
-                  <option value="ics">ICS 订阅（.ics）</option>
-                  <option value="caldav">CalDAV</option>
-                </select>
-              </label>
-              <label class="field">
-                <span class="field-label">同步周期（分钟）</span>
-                <input
-                  v-model.number="source.syncIntervalMinutes"
-                  class="field-input"
-                  type="number"
-                  min="1"
-                  max="1440"
-                />
-              </label>
-            </div>
-            <label class="field">
-              <span class="field-label">地址</span>
-              <input
-                v-model="source.url"
-                class="field-input"
-                type="url"
-                placeholder="https://.../calendar.ics 或 CalDAV 日历 URL"
-              />
-            </label>
-            <div class="grid-2">
-              <label class="field">
-                <span class="field-label">用户名（CalDAV）</span>
-                <input
-                  v-model="source.username"
-                  class="field-input"
-                  type="text"
-                  autocomplete="off"
-                  placeholder="Basic Auth 用户名"
-                />
-              </label>
-              <label class="field">
-                <span class="field-label">密码 / 应用专用密码</span>
-                <input
-                  v-model="source.password"
-                  class="field-input"
-                  type="password"
-                  autocomplete="new-password"
-                  placeholder="保存在本地 config.json"
-                />
-              </label>
+              <div v-if="source.type === 'caldav'" class="grid-2">
+                <label class="field">
+                  <span class="field-label">账号 / 用户名</span>
+                  <input
+                    v-model="source.username"
+                    class="field-input"
+                    type="text"
+                    autocomplete="off"
+                  />
+                </label>
+                <label class="field">
+                  <span class="field-label">专用密码</span>
+                  <input
+                    v-model="source.password"
+                    class="field-input"
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="只保存在本机"
+                  />
+                </label>
+              </div>
+              <p class="source-edit-hint">
+                改完点底部「保存」生效。想换一种连接方式，可以删除这个源后用「连接日历」重新添加。
+              </p>
             </div>
           </div>
         </section>
@@ -639,6 +714,11 @@ onUnmounted(() => {
         </div>
       </footer>
     </div>
+    <CalendarConnectWizard
+      v-if="wizardOpen"
+      @add="connectCalendar"
+      @close="wizardOpen = false"
+    />
   </div>
 </template>
 
@@ -873,6 +953,27 @@ onUnmounted(() => {
   color: var(--text-muted);
 }
 
+.connection-result {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.connection-result.ok {
+  border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
+  background: var(--accent-primary-soft);
+  color: var(--text-primary);
+}
+
+.connection-result.error {
+  border-color: color-mix(in srgb, var(--accent-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
+  color: var(--accent-danger);
+}
+
 .source-card {
   display: flex;
   flex-direction: column;
@@ -886,16 +987,61 @@ onUnmounted(() => {
 .source-top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .source-top .danger {
-  margin-left: auto;
+  margin-left: 0;
 }
 
 .source-index {
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.source-type {
+  padding: 2px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.source-name {
+  flex: 1;
+  min-width: 96px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-summary {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.source-edit-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
 }
 
 .danger:hover {

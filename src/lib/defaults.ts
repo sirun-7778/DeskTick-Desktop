@@ -7,7 +7,7 @@ import type {
 
 export function defaultConfig(): AppConfig {
   return {
-    version: "0.1.0",
+    version: "0.1.1",
     mode: "work",
     theme: "obsidian",
     layoutPreset: "standard_3col",

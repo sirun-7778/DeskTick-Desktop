@@ -14,12 +14,18 @@ DeskTick 以 `1280×480`（8:3 超宽幅）为基准画布设计：左侧时钟/
 | Agent 模式（Night Focus） | 设置中心 |
 | ![Agent 模式](docs/screenshots/agent.png) | ![设置中心](docs/screenshots/settings.png) |
 
+连接日历向导（设置 → 日历与日程 → 连接日历）：
+
+| 选择日历应用 | 跟着步骤填写 |
+| --- | --- |
+| ![连接日历](docs/screenshots/calendar-connect.png) | ![飞书连接向导](docs/screenshots/calendar-connect-feishu.png) |
+
 ## 功能一览
 
 - **三种场景模式**：上班 `work`、学生 `study`、Agent 模式 `agent`。
 - **三套皮肤**：Obsidian（默认）/ Braun / Night Focus，支持 `#RRGGBB` 强调色覆盖与 Agent 受控覆盖。
 - **三个布局预设**：`standard_3col`（340/500/440）、`agent_wide`（300/640/340）、`focus_minimal`（300/980，隐藏右栏）。
-- **只读日历同步**：`.ics` 订阅与 CalDAV（Basic Auth + REPORT），支持基础 RRULE、本地缓存与失败回退。
+- **只读日历同步**：设置 → 连接日历，按向导接入飞书、企业微信、钉钉、滴答清单和其他 `.ics` / CalDAV 日历；不需要开发者账号或平台 API，支持基础 RRULE、本地缓存与失败回退。
 - **天气**：Open-Meteo 或自定义 Open-Meteo 兼容接口，磁盘缓存离线回退。
 - **聚焦倒计时**：1~120 分钟，`Space` 启停、方向键/滚轮/按钮调时、Shift ±5、归零呼吸提醒。
 - **电子宠物 Tick**：`sleep / typing / alert / happy` 四态。
@@ -60,6 +66,7 @@ pnpm tauri build      # 生成安装包（本机平台）
 - 待办：输入标题回车添加；可填 DDL（`18:00` 或 `2026-12-20`）并标记紧急；单击选中，勾选完成；双击或 `Alt+P` 置顶；右上按钮删除。
 - `Alt+↑` / `Alt+↓` 在待办之间选择（仅在 DeskTick 窗口聚焦时生效，避免劫持系统 Alt+↑/↓）。
 - 中栏右上角按钮：立即同步日历、打开设置。
+- 连接日历：设置 → 日历与日程 → 连接日历，选飞书 / 企业微信 / 钉钉 / 滴答清单，照着向导填写日历应用自己给出的用户名、专用密码或订阅链接即可；保存后会自动尝试读取今天的日程。
 - 切换模式、主题、多屏、热键等都在设置中完成；保存后立即应用。
 - 关闭窗口默认隐藏到托盘，托盘菜单的“退出”才会结束进程。
 - 热键可在设置中修改；`聚焦`/`置顶`是系统级全局快捷键，`上一项`/`下一项`只在窗口内生效。注册失败会在保存时以提醒显示。
@@ -71,20 +78,27 @@ pnpm tauri build      # 生成安装包（本机平台）
 - 待办列表与完成/置顶状态保存在 WebView `localStorage`（键 `desktick.todos.v1`）
 - 修改本地 HTTP 端口时：端口可用则立即重启本地服务，不可用则拒绝保存
 
-## 日历源
+## 日历与日程连接
 
-设置 → 日历源 可添加多个只读来源：
+设置 → 日历与日程 → **连接日历**。不需要开发者账号、AppID 或平台 API，按向导填日历应用自己给出的信息即可。可以连接多个来源，也可以随时暂停或删除。
 
-| 类型 | 说明 |
-| --- | --- |
-| `.ics` 订阅 | 填写 `https://.../xxx.ics`（WakeUp 课表导出、公开日历订阅等） |
-| `CalDAV` | 填写具体日历 URL 与 Basic Auth 用户名/应用专用密码（企业微信 / 飞书 / 钉钉等） |
+| 应用 | 你只需要准备 | 在哪里获取 |
+| --- | --- | --- |
+| 飞书日历 | 用户名 + 专用密码（服务器地址已预填） | 飞书桌面端 头像 → 设置 → 日历 → CalDAV 同步 → 选择设备 → 生成 |
+| 企业微信 | 用户名 + 密码（服务器地址已预填 `caldav.wecom.work`） | 企业微信 头像 → 设置 → 日程 → 同步至其他日历 → 获取日历账号信息 |
+| 钉钉日历 | 用户名 + 专用密码（服务器地址已预填 `calendar.dingtalk.com`） | 钉钉 日历 → 日历设置 → 同步 → CalDAV 同步 → 进入配置 → 选择设备 → 生成 |
+| 滴答清单 | 「订阅滴答清单」生成的 URL | 滴答清单桌面端 头像 → 设置 → 关联与导入 → 其他 → 订阅滴答清单 → 获取 URL |
+| 其他日历 | `.ics` 订阅链接，或 CalDAV 的服务器地址 + 账号 + 密码 | 对应日历应用的订阅 / 同步设置 |
 
+- 飞书 / 企业微信 / 钉钉使用日历应用自带的 CalDAV 同步：用户填写向导里的服务器地址、用户名和专用密码后，DeskTick 会用标准 CalDAV 自动发现（PROPFIND 查找账号下的日历）并读取全部支持 VEVENT 的日历，不需要普通用户再去找具体日历 URL。如果自动发现失败，也会兼容直接填完整的 CalDAV 日历地址。
+- 滴答清单走它自己生成的「订阅滴答清单」链接，作为 ICS 订阅只读拉取；不需要 OAuth 或开发者凭据。
 - 只解析 `VEVENT`，按本地“今日 `[00:00, 24:00)`”过滤，重叠今日的跨夜/全天事件也会显示。
 - 支持 `DTSTART` / `DTEND` / `DURATION`、`VALUE=DATE`、`TZID`、UTC 时间、`RRULE` 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`（含 MONTHLY/YEARLY 的序号写法如 `1MO`、`-1FR`）、`BYMONTHDAY`、`BYMONTH`，以及 `EXDATE`。
 - 不支持的规则会退化为单次事件或按已支持部分展开；不支持 `RECURRENCE-ID` 覆盖、`BYSETPOS`、`BYWEEKNO` 等高级 RRULE。带 `TZID` 的重复事件在跨夏令时场景可能沿用首次偏移（中国时区无影响）。
-- 缓存按源保存：某个源失败时保留它上一次成功的日程，并带错误提示；其余源继续更新。
-- CalDAV 直连你填写的日历 URL；不做自动发现（`.well-known` / PROPFIND），部分服务需要先复制具体日历集合 URL。响应体和 `.ics` 均限制 5 MB。
+- 缓存按源保存：某个源失败时保留它上一次成功的日程，并带错误提示；其余源继续更新。连接失败时设置页会直接显示原因。
+- 需要用户先在自己已登录的日历应用里生成专用密码/订阅链接，然后填进 DeskTick；DeskTick 不保存用户的平台主密码。
+
+官方步骤参考：[飞书：设置本地系统日历与飞书日历之间的同步](https://www.feishu.cn/hc/zh-CN/articles/360043178673)、[企业微信：企业微信日程同步到其他日历](https://open.work.weixin.qq.com/help2/pc/20223)、[滴答清单：企业微信、钉钉、飞书等日历](https://help.dida365.com/articles/7190959806838996992)、[滴答清单：在第三方日历中订阅滴答清单](https://help.dida365.com/articles/6950000444106080256)。
 
 ## 天气
 
@@ -186,6 +200,7 @@ python scripts/mock_agent.py --no-theme --no-reset
 
 - 本地 HTTP 接口无鉴权，本机任意进程均可调用；这是按文档设计的取舍，仅绑定回环地址并严格校验字段。请在可信的本机环境运行。
 - CalDAV 用户名/密码以明文保存在 `config.json`（按文档要求），请使用应用专用密码并保护好本机账号。
+- 飞书 / 企业微信 / 钉钉 / 滴答清单连接按各平台自带 CalDAV 或订阅链接实现，不涉及开发者 API / OAuth；真实账号未逐一联调，均为只读。服务商页面路径可能变化，请以文内官方帮助链接为准。
 - 待办仅保存在本机 WebView 的 localStorage，不跨设备同步。
 - 详细文档审查结论与实现决策见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
 
@@ -196,7 +211,7 @@ src/
 ├── assets/pets/            # 4 态电子宠物 SVG
 ├── themes/                 # obsidian / braun / night-focus CSS 变量
 ├── components/             # LeftPane / CenterPane / RightPane / FocusOverlay /
-│                           # SettingsModal / AntiBurnOverlay（含测试）
+│                           # SettingsModal / CalendarConnectWizard / AntiBurnOverlay（含测试）
 ├── stores/                 # useBoardStore / useFocusStore / useAgentStore（含测试）
 ├── lib/                    # api 封装、默认值、校验、时间与热键工具（含测试）
 ├── types/protocol.ts       # 前后端共享类型
@@ -209,7 +224,7 @@ src-tauri/
 │   ├── config.rs           # AppConfig 持久化与校验
 │   ├── protocol.rs         # Agent/Focus 协议与校验
 │   ├── state.rs            # 共享运行期状态
-│   ├── calendar_sync.rs    # ICS / CalDAV / RRULE / 缓存
+│   ├── calendar_sync.rs    # ICS / CalDAV 自动发现 / RRULE / 缓存
 │   ├── weather_service.rs  # 天气与缓存
 │   ├── local_server.rs     # Axum 本地 HTTP 与心跳看门狗
 │   ├── mcp_bridge.rs       # stdio MCP Server

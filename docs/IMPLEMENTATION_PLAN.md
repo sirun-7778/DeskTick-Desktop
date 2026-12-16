@@ -17,7 +17,7 @@
 | D7 | “全屏到指定显示器”与 8:3 比例冲突 | 内容按 contain 等比缩放并居中，剩余区域用主题画布色填充；窗口模式可自由缩放，最小 960×360 |
 | D8 | `nightSleep.dimOpacity` 语义有歧义 | 视为“内容可见度”，黑色遮罩透明度 = `1 - dimOpacity`；交互后临时唤醒 `wakeSeconds` 秒；每秒刷新当前时间以判断休眠区间（满足文档的分钟级检查需求），支持跨午夜 |
 | D9 | 全局热键可能被占用，且窗口隐藏到托盘时热键仍应生效 | 注册失败不阻断启动，保存配置时返回警告；热键触发时先显示主窗口再派发事件；关闭窗口默认隐藏到托盘，托盘“退出”才真正退出 |
-| D10 | CalDAV / ICS 能力范围 | `.ics` 支持 VEVENT、常见日期时间/时区、`DURATION`、RRULE 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`、`BYMONTHDAY`、`BYMONTH`、`EXDATE`；不支持 `RECURRENCE-ID` 覆盖、`BYSETPOS`、`BYWEEKNO` 等高级规则（README 中说明）。CalDAV 使用 Basic Auth + REPORT，直接订阅目标日历 URL |
+| D10 | CalDAV / ICS 能力范围 | `.ics` 支持 VEVENT、常见日期时间/时区、`DURATION`、RRULE 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`、`BYMONTHDAY`、`BYMONTH`、`EXDATE`；不支持 `RECURRENCE-ID` 覆盖、`BYSETPOS`、`BYWEEKNO` 等高级规则（README 中说明）。CalDAV 使用 Basic Auth + REPORT：先按文档直接订阅目标日历 URL；v0.1.1 起增加账号级自动发现（PROPFIND 找 principal / calendar-home-set / VEVENT 日历）以适配普通用户只拿到“服务器地址 + 用户名 + 专用密码”的情况 |
 | D11 | 文档的 `mock_agent.py` 只演示 Agent 状态，但目录说明要求“状态、进度、宠物与主题” | 在文档示例 4 条 payload 基础上追加主题覆盖与复位演示，并支持 `--interval` / `--no-theme` / `--no-reset` / `--focus` / `--port` 参数 |
 | D12 | 修改 `localHttpPort` 后旧服务仍在监听 | 保存配置时若端口变化，关闭旧 listener 并在新端口重启；失败时回滚为旧端口并返回错误 |
 | D13 | 只有 `.msi` / `.dmg` 与“便携 exe”描述，未说明具体产物 | Windows 产出 MSI 安装包与原始 `desktick.exe`（便携，依赖系统 WebView2）；macOS 产出 DMG；未签名，DMG 附 `xattr -cr` 说明。**不提供 NSIS 安装器**：Tauri 的 currentUser NSIS 安装器在已安装 MSI 的机器上会尝试卸载/迁移旧 MSI，容易报错（实测 exe 安装器失败、MSI 成功），且原文档 Windows 交付就是 MSI + 便携 exe |
@@ -27,6 +27,8 @@
 | D17 | 文档提到“考试/目标倒计时” | 目标日期按本地时区当日 00:00 计算；已过期显示“已结束”，当天显示“今天” |
 | D18 | 天气、日历周期刷新由谁驱动 | Rust 后台任务每 60 秒检查是否到期并主动刷新，同时提供手动同步 IPC 与事件推送；前端启动时拉取缓存 |
 | D19 | 默认 `selectPrev/Next` 为 `Alt+Up/Down`；若全局注册会劫持资源管理器等系统的 Alt+↑/↓ | 只把 `toggleFocus` / `togglePin` 注册为系统级全局快捷键；上下选择仅在 DeskTick 窗口聚焦时生效。四项仍可在设置中修改 |
+| D20 | 用户验收时指出：面对普通用户，不能要求懂平台 API；需要能看懂并连上的日历/日程同步 | 原文档只给了通用 CalDAV（举例提到企微/飞书/钉钉）且没有“滴答清单”。按用户要求改为极简向导：飞书/企微/钉钉用各自日历设置里生成的“服务器地址 + 用户名 + 专用密码”（服务商地址预填），后端 PROPFIND 自动找日历；滴答清单用它自己的「订阅滴答清单」URL 走 ICS 只读订阅；另保留“其他日历订阅 / 其他 CalDAV”。不引入开放平台 OAuth/AppID/AppSecret。真实账号仍需用户凭据联调 |
+| D21 | 后端重复 Web 设置页与桌面设置字段完全相同，没有新增对接能力 | 用户明确要求撤掉。已 revert 提交 `69f0f45`（revert commit `f130535`），删除 `/settings` 页面、`/api/config`、`/api/monitors` 与相关截图/文档；只保留桌面设置一个入口。随后以 v0.1.1 重新构建“简化日历连接”版本 |
 
 ### 环境检查结果
 
@@ -61,7 +63,8 @@
 - [x] `CenterPane.vue`：模式标识、Agent 任务卡/进度条、今日日程时间轴、当前项高亮
 - [x] `RightPane.vue`：Pin 焦点卡、待办/DDL 列表、选择与快捷操作、新增表单
 - [x] `FocusOverlay.vue`：调时/启停/归零呼吸提醒/键盘与滚轮操作
-- [x] `SettingsModal.vue`：模式/主题/强调色/布局/多屏/热键/休眠/防残影/天气/日历/端口/超时，校验与保存
+- [x] `SettingsModal.vue`：模式/主题/强调色/布局/多屏/热键/休眠/防残影/天气/日历/端口/超时，校验与保存；日历区改为“连接日历”向导入口，列表只展示摘要，原始地址/凭据折叠在“编辑”里
+- [x] `CalendarConnectWizard.vue`：飞书/企微/钉钉/滴答清单/其他 ICS/其他 CalDAV 六个入口，按平台给出逐步指引，预填服务商地址；滴答走订阅 URL，三个企业日历走 CalDAV 专用密码
 - [x] `AntiBurnOverlay.vue`：夜间调暗、交互唤醒；Pixel Shift 由 `App.vue` 的定时偏移实现
 - [x] 电子宠物 4 态 SVG 资源与切换动画
 - [x] 组件测试（至少覆盖三栏关键渲染与设置校验）
@@ -71,7 +74,7 @@
 - [x] `state.rs`：共享运行时状态（Agent / Focus / 缓存 / 心跳时间）
 - [x] `local_server.rs`：Axum `127.0.0.1` 服务；`GET /health`、`GET /api/state`、`POST /api/agent`、`POST /api/focus/start`；校验、emit、超时 watchdog（15s 检查）
 - [x] `weather_service.rs`：Open-Meteo 拉取、WMO 码中文描述、磁盘缓存/离线回退
-- [x] `calendar_sync.rs`：ICS 解析 + RRULE 展开 + CalDAV REPORT；按源缓存、错误保留旧数据
+- [x] `calendar_sync.rs`：ICS 解析 + RRULE 展开 + CalDAV REPORT；v0.1.1 起支持 CalDAV PROPFIND 自动发现（principal → calendar-home-set → VEVENT 日历集合）、兼容直接日历 URL 与钉钉主日历路径兜底；按源缓存、错误保留旧数据；mock CalDAV 测试走通自动发现与 REPORT
 - [x] `mcp_bridge.rs`：`--mcp` stdio JSON-RPC；`initialize`、`tools/list`、`tools/call`（三个工具）
 - [x] `commands.rs`：配置读写、显示器枚举、全屏/置顶、初始快照、手动同步、焦点状态同步、热键更新
 - [x] `lib.rs` / `main.rs`：启动、托盘菜单、关闭到托盘、全局热键、后台定时刷新、`--mcp` 分流
@@ -89,6 +92,7 @@
 - [x] `pnpm test`（vitest）
 - [x] `cargo test` / `cargo check`
 - [x] 启动冒烟：本地 HTTP `/health`、`/api/agent`、`/api/state` 与 UI 浏览器预览
+- [x] 日历连接向导实测：平台卡片、步骤说明、预填地址、表单校验与提交后的自动保存/同步提示；CalDAV 自动发现用本地 mock 服务器集成测试
 - [x] 按文档 5.2 验收项逐条核对并记录结果
 - [x] 审查 `git status` / diff，提交并推送 GitHub
 
@@ -128,11 +132,13 @@
 | 检查项 | 结果 |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | 通过（lockfile 同步） |
-| `pnpm test` | 11 个测试文件、36 个用例全部通过 |
+| `pnpm test` | 12 个测试文件、40 个用例全部通过（新增 CalendarConnectWizard 3 个、SettingsModal 连接入口 1 个） |
 | `pnpm build` | vue-tsc 类型检查 + Vite 生产构建通过 |
-| `cargo test` / `cargo check` | 24 个 Rust 单元测试通过；check 通过 |
-| `pnpm tauri build` | 成功，Windows 平台配置只产出 `DeskTick_0.1.0_x64_en-US.msi`（3.94 MiB）；NSIS `-setup.exe` 已移除 |
-| 浏览器预览 | 通过 headless Edge 走通设置/模式/主题/布局/待办/聚焦交互并生成 `docs/screenshots/` |
+| `cargo test` / `cargo check` | 28 个 Rust 单元测试通过；check 通过 |
+| `pnpm tauri build` | 成功，Windows 平台配置只产出 `DeskTick_0.1.1_x64_en-US.msi`（3.96 MiB）；NSIS `-setup.exe` 已移除 |
+| 浏览器预览 | 通过 headless Edge 走通设置/模式/主题/布局/待办/聚焦交互并生成 `docs/screenshots/`；v0.1.1 新增 headless Edge 选择“连接日历”→ 平台卡片 → 飞书步骤表单并截图 `calendar-connect*.png` |
+| 日历连接向导 | 组件测试通过：飞书预填服务器地址并提交用户名/专用密码、滴答清单只填订阅链接并自动转换 `webcal://`、CalDAV 缺账号密码时阻止提交；SettingsModal 打开 6 个平台卡片。桌面端真实账号未联调 |
+| CalDAV 自动发现 | 新增 mock CalDAV 服务器集成测试（`#[tokio::test]`）：PROPFIND principal → calendar-home-set → 列出 VEVENT 日历 → REPORT 读取事件，4 次请求全部通过；单元测试覆盖 principal/home-set 解析、仅保留 VEVENT 日历、地址规范化 |
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
 | 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |
@@ -141,7 +147,7 @@
 对照文档 5.2 的覆盖情况：
 
 1. **窗口与多屏**：8:3 contain 缩放、三个布局预设、置顶/全屏 IPC 已实现；多显示器目标索引切换未在本机自动化中逐一实机切换验证。
-2. **只读同步与离线**：ICS 解析、时区、RRULE、EXDATE、CalDAV XML 提取、按源缓存与错误回退有单元测试；真实企业微信/飞书/钉钉 CalDAV 账号未联调（需要用户凭据）。
+2. **只读同步与离线**：ICS 解析、时区、RRULE、EXDATE、CalDAV XML 提取、按源缓存与错误回退有单元测试；v0.1.1 新增飞书/企业微信/钉钉的专用密码向导、CalDAV PROPFIND 自动发现（mock 集成测试）与滴答清单 ICS 订阅入口；真实四平台账号未联调（需要用户凭据）。
 3. **聚焦倒计时**：状态机单元测试、组件键盘测试与预览页面交互验证通过（25:00 默认、1~120、运行态锁定、Space 启停、归零完成）。
 4. **Agent 协议与安全边界**：HTTP/MCP 实测通过；非法 progress/颜色返回 400；10 秒心跳超时回落实测通过；`scripts/mock_agent.py` 提供状态/进度/宠物/主题/聚焦演示。
 5. **跨平台打包**：Windows 本地 MSI 构建成功（NSIS 安装器已移除，Windows 只交付 MSI + 便携 exe）；push 后 GitHub Actions CI（前端 + Rust）通过；release workflow 已配置 Windows 与 macOS（Apple Silicon/Intel），但本次未实际执行发布 workflow，也未在 macOS 上实机验证；macOS 解除隔离说明已写入 README 与 workflow。

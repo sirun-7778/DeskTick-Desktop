@@ -188,8 +188,9 @@ fn today_range(now: DateTime<Local>) -> (DateTime<Local>, DateTime<Local>) {
 }
 
 async fn fetch_bytes(client: &Client, url: &str) -> Result<Vec<u8>, String> {
+    let url = normalize_http_url(url);
     let response = client
-        .get(url)
+        .get(&url)
         .send()
         .await
         .map_err(|error| format!("网络请求失败：{error}"))?;
@@ -204,6 +205,284 @@ async fn fetch_bytes(client: &Client, url: &str) -> Result<Vec<u8>, String> {
         return Err("响应内容过大（超过 5MB）".into());
     }
     Ok(bytes.to_vec())
+}
+
+fn normalize_http_url(input: &str) -> String {
+    let trimmed = input.trim();
+    if trimmed.is_empty() || trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{trimmed}")
+    }
+}
+
+fn caldav_status_error(status: u16) -> String {
+    match status {
+        401 | 403 => format!("账号、专用密码或权限不正确（HTTP {status}）"),
+        404 => format!("CalDAV 地址不正确或服务不支持（HTTP 404）"),
+        502 | 503 | 504 => format!("日历服务暂时不可用（HTTP {status}）"),
+        _ => format!("CalDAV 返回 HTTP {status}"),
+    }
+}
+
+fn element_inner(xml: &str, local_name: &str) -> Option<String> {
+    let pattern = format!(
+        r"(?is)<(?:[A-Za-z_][\w.-]*:)?{}\b[^>]*>(.*?)</(?:[A-Za-z_][\w.-]*:)?{}>",
+        regex::escape(local_name),
+        regex::escape(local_name)
+    );
+    Regex::new(&pattern)
+        .ok()?
+        .captures(xml)
+        .and_then(|captures| captures.get(1))
+        .map(|matched| matched.as_str().to_string())
+}
+
+fn first_href(xml: &str) -> Option<String> {
+    let pattern = r"(?is)<(?:[A-Za-z_][\w.-]*:)?href\b[^>]*>(.*?)</(?:[A-Za-z_][\w.-]*:)?href>";
+    Regex::new(pattern).ok()?
+        .captures(xml)
+        .and_then(|captures| captures.get(1))
+        .map(|matched| xml_unescape(matched.as_str().trim()))
+}
+
+fn resolve_url(base: &str, href: &str) -> Result<String, String> {
+    let base_url = reqwest::Url::parse(base)
+        .map_err(|error| format!("日历地址无效：{error}"))?;
+    base_url
+        .join(href)
+        .map(|url| url.to_string())
+        .map_err(|error| format!("日历地址无效：{error}"))
+}
+
+async fn caldav_propfind(
+    client: &Client,
+    url: &str,
+    username: Option<&str>,
+    password: Option<&str>,
+    depth: &str,
+    body: &str,
+) -> Result<String, String> {
+    let method = reqwest::Method::from_bytes(b"PROPFIND")
+        .map_err(|error| format!("创建 CalDAV 请求失败：{error}"))?;
+    let mut request = client
+        .request(method, url)
+        .header("Depth", depth)
+        .header("Content-Type", "application/xml; charset=utf-8")
+        .body(body.to_string());
+    if let Some(username) = username.filter(|value| !value.trim().is_empty()) {
+        request = request.basic_auth(username, Some(password.unwrap_or_default()));
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("连接日历服务失败：{error}"))?;
+    if !response.status().is_success() {
+        return Err(caldav_status_error(response.status().as_u16()));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("读取 CalDAV 响应失败：{error}"))?;
+    if bytes.len() > MAX_BODY_BYTES {
+        return Err("CalDAV 响应过大（超过 5MB）".into());
+    }
+    Ok(String::from_utf8_lossy(&bytes).to_string())
+}
+
+fn parse_calendar_hrefs(xml: &str, home_url: &str) -> Vec<String> {
+    let response_re = Regex::new(
+        r"(?is)<(?:[A-Za-z_][\w.-]*:)?response\b[^>]*>(.*?)</(?:[A-Za-z_][\w.-]*:)?response>",
+    )
+    .expect("response regex is valid");
+    let href_re = Regex::new(
+        r"(?is)<(?:[A-Za-z_][\w.-]*:)?href\b[^>]*>(.*?)</(?:[A-Za-z_][\w.-]*:)?href>",
+    )
+    .expect("href regex is valid");
+    let resource_type_re = Regex::new(
+        r"(?is)<(?:[A-Za-z_][\w.-]*:)?resourcetype\b[^>]*>(.*?)</(?:[A-Za-z_][\w.-]*:)?resourcetype>",
+    )
+    .expect("resourcetype regex is valid");
+    let calendar_re = Regex::new(
+        r"(?i)<(?:[A-Za-z_][\w.-]*:)?calendar\b",
+    )
+    .expect("calendar regex is valid");
+    let component_set_re = Regex::new(
+        r"(?is)<(?:[A-Za-z_][\w.-]*:)?supported-calendar-component-set\b[^>]*>(.*?)</(?:[A-Za-z_][\w.-]*:)?supported-calendar-component-set>",
+    )
+    .expect("component set regex is valid");
+    let vevent_re = Regex::new(r#"(?i)\bname\s*=\s*["']VEVENT["']"#)
+        .expect("VEVENT regex is valid");
+    let base = reqwest::Url::parse(home_url).ok();
+    let mut calendars = Vec::new();
+    let mut seen = HashSet::new();
+
+    for response in response_re.captures_iter(xml) {
+        let block = response.get(1).map(|matched| matched.as_str()).unwrap_or("");
+        let Some(href) = href_re
+            .captures(block)
+            .and_then(|captures| captures.get(1))
+            .map(|matched| xml_unescape(matched.as_str().trim()))
+        else {
+            continue;
+        };
+        let Some(resource_type) = resource_type_re
+            .captures(block)
+            .and_then(|captures| captures.get(1))
+        else {
+            continue;
+        };
+        if !calendar_re.is_match(resource_type.as_str()) {
+            continue;
+        }
+        if let Some(components) = component_set_re
+            .captures(block)
+            .and_then(|captures| captures.get(1))
+        {
+            if !vevent_re.is_match(components.as_str()) {
+                continue;
+            }
+        }
+        let Some(base) = base.as_ref() else {
+            continue;
+        };
+        if let Ok(url) = base.join(&href) {
+            let value = url.to_string();
+            if seen.insert(value.clone()) {
+                calendars.push(value);
+            }
+        }
+    }
+    calendars
+}
+
+/// 用户只需要填写服务商页面上的“服务器地址 + 用户名 + 专用密码”。
+/// 这里用 CalDAV 标准的 PROPFIND 链路自动找到账号下支持 VEVENT 的日历集合。
+async fn discover_caldav_calendars(
+    client: &Client,
+    source: &CalendarSource,
+) -> Result<Vec<String>, String> {
+    let base_url = normalize_http_url(&source.url);
+    let username = source.username.as_deref();
+    let password = source.password.as_deref();
+
+    let principal_response = caldav_propfind(
+        client,
+        &base_url,
+        username,
+        password,
+        "0",
+        concat!(
+            r#"<?xml version="1.0" encoding="utf-8"?>"#,
+            r#"<d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>"#
+        ),
+    )
+    .await?;
+    let principal_block = element_inner(&principal_response, "current-user-principal")
+        .ok_or_else(|| "该地址没有返回 CalDAV 账户入口".to_string())?;
+    let principal_href = first_href(&principal_block)
+        .ok_or_else(|| "该地址没有返回 CalDAV 账户入口".to_string())?;
+    let principal_url = resolve_url(&base_url, &principal_href)?;
+
+    let home_response = caldav_propfind(
+        client,
+        &principal_url,
+        username,
+        password,
+        "0",
+        concat!(
+            r#"<?xml version="1.0" encoding="utf-8"?>"#,
+            r#"<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"#,
+            r#"<d:prop><c:calendar-home-set/></d:prop></d:propfind>"#
+        ),
+    )
+    .await?;
+    let home_block = element_inner(&home_response, "calendar-home-set")
+        .ok_or_else(|| "账号里没有找到日历目录".to_string())?;
+    let home_href = first_href(&home_block)
+        .ok_or_else(|| "账号里没有找到日历目录".to_string())?;
+    let home_url = resolve_url(&principal_url, &home_href)?;
+
+    let list_response = caldav_propfind(
+        client,
+        &home_url,
+        username,
+        password,
+        "1",
+        concat!(
+            r#"<?xml version="1.0" encoding="utf-8"?>"#,
+            r#"<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"#,
+            r#"<d:prop><d:resourcetype/><d:displayname/>"#,
+            r#"<c:supported-calendar-component-set/></d:prop></d:propfind>"#
+        ),
+    )
+    .await?;
+    let calendars = parse_calendar_hrefs(&list_response, &home_url);
+    if calendars.is_empty() {
+        return Err("账号下没有找到可读取的日历（请确认已开启日历/CalDAV 同步）".into());
+    }
+    Ok(calendars)
+}
+
+async fn fetch_caldav_source(
+    client: &Client,
+    source: &CalendarSource,
+    day_start: DateTime<Local>,
+    day_end: DateTime<Local>,
+) -> Result<String, String> {
+    let source_url = normalize_http_url(&source.url);
+    let username = source.username.as_deref();
+
+    let discovery_error = match discover_caldav_calendars(client, source).await {
+        Ok(calendars) => {
+            let mut chunks = Vec::new();
+            let mut errors = Vec::new();
+            for calendar_url in calendars {
+                let mut single = source.clone();
+                single.url = calendar_url;
+                match fetch_caldav(client, &single, day_start, day_end).await {
+                    Ok(text) => {
+                        if !text.trim().is_empty() {
+                            chunks.push(text);
+                        }
+                    }
+                    Err(error) => errors.push(error),
+                }
+            }
+            if chunks.is_empty() && !errors.is_empty() {
+                return Err(format!("已找到日历，但读取失败：{}", errors.join("；")));
+            }
+            return Ok(chunks.join("\n"));
+        }
+        Err(error) => error,
+    };
+
+    // 兼容用户直接粘贴完整 CalDAV 日历地址的旧方式。
+    let mut direct_source = source.clone();
+    direct_source.url = source_url.clone();
+    if let Ok(text) = fetch_caldav(client, &direct_source, day_start, day_end).await {
+        return Ok(text);
+    }
+
+    // 钉钉的 CalDAV 根地址不接受直接 REPORT，备用其公开的主日历路径格式。
+    if let Some(username) = username.filter(|value| !value.trim().is_empty()) {
+        let is_dingtalk = reqwest::Url::parse(&source_url)
+            .ok()
+            .and_then(|url| url.host_str().map(|host| host.ends_with("dingtalk.com")))
+            .unwrap_or(false);
+        if is_dingtalk {
+            let mut primary = source.clone();
+            primary.url = format!(
+                "https://calendar.dingtalk.com/dav/{}/primary/",
+                username.trim()
+            );
+            if let Ok(text) = fetch_caldav(client, &primary, day_start, day_end).await {
+                return Ok(text);
+            }
+        }
+    }
+
+    Err(format!("无法连接日历：{discovery_error}"))
 }
 
 async fn fetch_caldav(
@@ -232,8 +511,9 @@ async fn fetch_caldav(
         start, end
     );
 
+    let calendar_url = normalize_http_url(&source.url);
     let mut request = client
-        .post(&source.url)
+        .post(&calendar_url)
         .header("Depth", "1")
         .header("Content-Type", "application/xml; charset=utf-8")
         .body(body);
@@ -251,7 +531,7 @@ async fn fetch_caldav(
         .await
         .map_err(|error| format!("CalDAV 请求失败：{error}"))?;
     if !response.status().is_success() {
-        return Err(format!("CalDAV 返回 HTTP {}", response.status().as_u16()));
+        return Err(caldav_status_error(response.status().as_u16()));
     }
     let bytes = response
         .bytes()
@@ -287,7 +567,7 @@ async fn fetch_source(
             parse_ics_between(&text, &source.id, &source.name, day_start, day_end, now)
         }
         CalendarSourceType::Caldav => {
-            let text = fetch_caldav(client, source, day_start, day_end).await?;
+            let text = fetch_caldav_source(client, source, day_start, day_end).await?;
             parse_ics_between(&text, &source.id, &source.name, day_start, day_end, now)
         }
     }
@@ -1244,6 +1524,13 @@ pub fn extract_calendar_data(xml: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::extract::State as AxumState;
+    use axum::http::{HeaderMap, Method, StatusCode, Uri};
+    use axum::response::{IntoResponse, Response};
+    use axum::routing::any;
+    use axum::Router;
 
     fn local_dt(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
         Local
@@ -1443,5 +1730,154 @@ END:VCALENDAR]]></c:calendar-data>
         assert_eq!(result.errors.len(), 1);
         assert!(result.from_cache);
         assert_eq!(result.items[0].status, ScheduleStatus::Done);
+    }
+
+    #[test]
+    fn caldav_discovery_extracts_principal_and_home_links() {
+        let principal_xml = r#"<d:multistatus xmlns:d="DAV:">
+  <d:response><d:propstat><d:prop>
+    <d:current-user-principal><d:href>/principals/users/u/</d:href></d:current-user-principal>
+  </d:prop></d:propstat></d:response>
+</d:multistatus>"#;
+        let block = element_inner(principal_xml, "current-user-principal").unwrap();
+        assert_eq!(first_href(&block).as_deref(), Some("/principals/users/u/"));
+        assert_eq!(
+            resolve_url("https://caldav.feishu.cn", "/principals/users/u/").unwrap(),
+            "https://caldav.feishu.cn/principals/users/u/"
+        );
+
+        let home_xml = r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response><d:propstat><d:prop>
+    <c:calendar-home-set><d:href>/dav/u/</d:href></c:calendar-home-set>
+  </d:prop></d:propstat></d:response>
+</d:multistatus>"#;
+        let block = element_inner(home_xml, "calendar-home-set").unwrap();
+        assert_eq!(first_href(&block).as_deref(), Some("/dav/u/"));
+    }
+
+    #[test]
+    fn caldav_discovery_lists_only_vevent_calendars() {
+        let xml = r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response><d:href>/dav/u/</d:href><d:propstat><d:prop>
+    <d:resourcetype><d:collection/></d:resourcetype>
+  </d:prop></d:propstat></d:response>
+  <d:response><d:href>/dav/u/primary/</d:href><d:propstat><d:prop>
+    <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+    <c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>
+  </d:prop></d:propstat></d:response>
+  <d:response><d:href>/dav/u/tasks/</d:href><d:propstat><d:prop>
+    <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+    <c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set>
+  </d:prop></d:propstat></d:response>
+</d:multistatus>"#;
+        assert_eq!(
+            parse_calendar_hrefs(xml, "https://caldav.feishu.cn/dav/u/"),
+            vec!["https://caldav.feishu.cn/dav/u/primary/".to_string()]
+        );
+    }
+
+    #[test]
+    fn normalizes_caldav_server_addresses() {
+        assert_eq!(normalize_http_url(" caldav.wecom.work "), "https://caldav.wecom.work");
+        assert_eq!(normalize_http_url("https://caldav.feishu.cn"), "https://caldav.feishu.cn");
+        assert_eq!(normalize_http_url("http://localhost:8080/dav"), "http://localhost:8080/dav");
+    }
+
+    async fn mock_caldav(
+        AxumState(requests): AxumState<Arc<AtomicUsize>>,
+        method: Method,
+        uri: Uri,
+        headers: HeaderMap,
+    ) -> Response {
+        requests.fetch_add(1, Ordering::SeqCst);
+        let has_auth = headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.starts_with("Basic "))
+            .unwrap_or(false);
+        if !has_auth {
+            return (StatusCode::UNAUTHORIZED, "auth required").into_response();
+        }
+
+        let body = match (method.as_str(), uri.path()) {
+            ("PROPFIND", "/") => concat!(
+                r#"<?xml version="1.0"?>"#,
+                r#"<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop>"#,
+                r#"<d:current-user-principal><d:href>/principals/users/u/</d:href></d:current-user-principal>"#,
+                r#"</d:prop></d:propstat></d:response></d:multistatus>"#
+            ),
+            ("PROPFIND", "/principals/users/u/") => concat!(
+                r#"<?xml version="1.0"?>"#,
+                r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"#,
+                r#"<d:response><d:propstat><d:prop><c:calendar-home-set>"#,
+                r#"<d:href>/dav/u/</d:href></c:calendar-home-set>"#,
+                r#"</d:prop></d:propstat></d:response></d:multistatus>"#
+            ),
+            ("PROPFIND", "/dav/u/") => concat!(
+                r#"<?xml version="1.0"?>"#,
+                r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"#,
+                r#"<d:response><d:href>/dav/u/primary/</d:href><d:propstat><d:prop>"#,
+                r#"<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>"#,
+                r#"<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>"#,
+                r#"</d:prop></d:propstat></d:response></d:multistatus>"#
+            ),
+            ("POST", "/dav/u/primary/") => concat!(
+                r#"<?xml version="1.0"?>"#,
+                r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"#,
+                r#"<d:response><d:propstat><d:prop><c:calendar-data><![CDATA["#,
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:mock-1\r\n",
+                "SUMMARY:自动发现的会议\r\nDTSTART:20261216T010000Z\r\nDTEND:20261216T020000Z\r\n",
+                "END:VEVENT\r\nEND:VCALENDAR",
+                r#"]]></c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>"#
+            ),
+            _ => return (StatusCode::NOT_FOUND, "not found").into_response(),
+        };
+        (
+            StatusCode::MULTI_STATUS,
+            [("content-type", "application/xml; charset=utf-8")],
+            body,
+        )
+            .into_response()
+    }
+
+    #[tokio::test]
+    async fn discovers_caldav_account_and_reports_events() {
+        let requests = Arc::new(AtomicUsize::new(0));
+        let app = Router::new()
+            .fallback(any(mock_caldav))
+            .with_state(requests.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock CalDAV server");
+        let address = listener.local_addr().expect("mock server address");
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let source = CalendarSource {
+            id: "mock".into(),
+            name: "Mock CalDAV".into(),
+            kind: CalendarSourceType::Caldav,
+            url: format!("http://{address}"),
+            username: Some("user".into()),
+            password: Some("secret".into()),
+            enabled: true,
+            sync_interval_minutes: 10,
+        };
+        let client = Client::builder()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .expect("mock client");
+        let now = local_dt(2026, 12, 16, 12, 0);
+        let (day_start, day_end) = today_range(now);
+        let text = fetch_caldav_source(&client, &source, day_start, day_end)
+            .await
+            .expect("CalDAV discovery and REPORT");
+        let items = parse_ics_between(&text, &source.id, &source.name, day_start, day_end, now)
+            .expect("parse reported events");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "自动发现的会议");
+        assert_eq!(requests.load(Ordering::SeqCst), 4);
+        server.abort();
     }
 }
