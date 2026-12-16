@@ -41,6 +41,8 @@ pub enum CalendarSourceType {
     #[default]
     Ics,
     Caldav,
+    /// Exchange ActiveSync (used by WeCom's current "同步至其他日历" Exchange account).
+    Exchange,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -399,6 +401,21 @@ pub fn sanitize_config(mut config: AppConfig) -> AppConfig {
         config.local_http_port = defaults.local_http_port;
     }
     config.agent_timeout_seconds = config.agent_timeout_seconds.clamp(10, 86400);
+    // WeCom's current "同步至其他日历" page hands out an Exchange account.
+    // Older DeskTick versions stored that flow as a CalDAV source pointing at
+    // caldav.wecom.work; migrate it transparently so existing setups keep working.
+    for source in &mut config.calendars {
+        if source.kind == CalendarSourceType::Caldav {
+            let lower = source.url.trim().to_ascii_lowercase();
+            if lower.contains("caldav.wecom.work")
+                || lower == "wecom.work"
+                || lower.contains("://wecom.work")
+            {
+                source.kind = CalendarSourceType::Exchange;
+                source.url = "wecom.work".into();
+            }
+        }
+    }
     config
 }
 
@@ -520,5 +537,26 @@ mod tests {
         assert_eq!(loaded.local_http_port, 19001);
         assert!(config_file(&dir).exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrates_legacy_wecom_caldav_source_to_exchange() {
+        let mut config = AppConfig::default();
+        config.calendars.push(CalendarSource {
+            id: "wecom".into(),
+            name: "企业微信日程".into(),
+            kind: CalendarSourceType::Caldav,
+            url: "https://caldav.wecom.work".into(),
+            username: Some("user@example.wecom.work".into()),
+            password: Some("secret".into()),
+            ..Default::default()
+        });
+        let config = sanitize_config(config);
+        assert_eq!(config.calendars[0].kind, CalendarSourceType::Exchange);
+        assert_eq!(config.calendars[0].url, "wecom.work");
+        assert_eq!(
+            config.calendars[0].username.as_deref(),
+            Some("user@example.wecom.work")
+        );
     }
 }

@@ -85,12 +85,13 @@ pnpm tauri build      # 生成安装包（本机平台）
 | 应用 | 你只需要准备 | 在哪里获取 |
 | --- | --- | --- |
 | 飞书日历 | 用户名 + 专用密码（服务器地址已预填） | 飞书桌面端 头像 → 设置 → 日历 → CalDAV 同步 → 选择设备 → 生成 |
-| 企业微信 | 用户名 + 密码（服务器地址已预填 `caldav.wecom.work`） | 企业微信 头像 → 设置 → 日程 → 同步至其他日历 → 获取日历账号信息 |
+| 企业微信 | 账号 / 用户名 + 专用密码（服务器已预填 `wecom.work`） | 企业微信 头像 → 设置 → 日程 → 同步至其他日历 → 复制账号 → 点击「获取密码」（页面显示“选择 Exchange 账户”） |
 | 钉钉日历 | 用户名 + 专用密码（服务器地址已预填 `calendar.dingtalk.com`） | 钉钉 日历 → 日历设置 → 同步 → CalDAV 同步 → 进入配置 → 选择设备 → 生成 |
 | 滴答清单 | 「订阅滴答清单」生成的 URL | 滴答清单桌面端 头像 → 设置 → 关联与导入 → 其他 → 订阅滴答清单 → 获取 URL |
 | 其他日历 | `.ics` 订阅链接，或 CalDAV 的服务器地址 + 账号 + 密码 | 对应日历应用的订阅 / 同步设置 |
 
-- 飞书 / 企业微信 / 钉钉使用日历应用自带的 CalDAV 同步：用户填写向导里的服务器地址、用户名和专用密码后，DeskTick 会用标准 CalDAV 自动发现（PROPFIND 查找账号下的日历）并读取全部支持 VEVENT 的日历，不需要普通用户再去找具体日历 URL。如果自动发现失败，也会兼容直接填完整的 CalDAV 日历地址。
+- 飞书 / 钉钉使用日历应用自带的 CalDAV 同步：用户填写向导里的服务器地址、用户名和专用密码后，DeskTick 会用标准 CalDAV 自动发现（PROPFIND 查找账号下的日历）并读取全部支持 VEVENT 的日历，不需要普通用户再去找具体日历 URL。如果自动发现失败，也会兼容直接填完整的 CalDAV 日历地址。
+- 企业微信当前客户端的「同步至其他日历」页面给出的是 **Exchange 账户**（服务器 `wecom.work`、账号、专用密码），不再走 CalDAV。DeskTick 已实现最小的 Exchange ActiveSync 只读客户端（Provision → FolderSync → Sync），按页面上的账号和专用密码连接即可，不需要开发者 API。旧版本保存的 `caldav.wecom.work` 来源会在加载配置时自动迁移为 Exchange（同一账号和密码，服务器改为 `wecom.work`）。
 - 滴答清单走它自己生成的「订阅滴答清单」链接，作为 ICS 订阅只读拉取；不需要 OAuth 或开发者凭据。
 - 只解析 `VEVENT`，按本地“今日 `[00:00, 24:00)`”过滤，重叠今日的跨夜/全天事件也会显示。
 - 支持 `DTSTART` / `DTEND` / `DURATION`、`VALUE=DATE`、`TZID`、UTC 时间、`RRULE` 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`（含 MONTHLY/YEARLY 的序号写法如 `1MO`、`-1FR`）、`BYMONTHDAY`、`BYMONTH`，以及 `EXDATE`。
@@ -204,7 +205,7 @@ python scripts/mock_agent.py --no-theme --no-reset
 
 - 本地 HTTP 接口无鉴权，本机任意进程均可调用；这是按文档设计的取舍，仅绑定回环地址并严格校验字段。请在可信的本机环境运行。
 - CalDAV 用户名/密码以明文保存在 `config.json`（按文档要求），请使用应用专用密码并保护好本机账号。
-- 飞书 / 企业微信 / 钉钉 / 滴答清单连接按各平台自带 CalDAV 或订阅链接实现，不涉及开发者 API / OAuth；真实账号未逐一联调，均为只读。服务商页面路径可能变化，请以文内官方帮助链接为准。
+- 飞书 / 企业微信 / 钉钉 / 滴答清单连接按各平台自带 CalDAV、Exchange ActiveSync 或订阅链接实现，不涉及开发者 API / OAuth；均为只读。企业微信 Exchange 已用真实账号实测；飞书 / 钉钉 / 滴答清单真实账号未逐一联调。服务商页面路径可能变化，请以文内官方帮助链接为准。
 - 待办仅保存在本机 WebView 的 localStorage，不跨设备同步。
 - 详细文档审查结论与实现决策见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
 
@@ -229,6 +230,7 @@ src-tauri/
 │   ├── protocol.rs         # Agent/Focus 协议与校验
 │   ├── state.rs            # 共享运行期状态
 │   ├── calendar_sync.rs    # ICS / CalDAV 自动发现 / RRULE / 缓存
+│   ├── eas_sync.rs         # Exchange ActiveSync 只读日历（流程同步/循环日程）
 │   ├── weather_service.rs  # 天气与缓存
 │   ├── local_server.rs     # Axum 本地 HTTP 与心跳看门狗
 │   ├── mcp_bridge.rs       # stdio MCP Server

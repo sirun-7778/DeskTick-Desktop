@@ -7,7 +7,7 @@
 export type SceneMode = "work" | "study" | "agent";
 export type ThemeId = "obsidian" | "braun" | "night-focus";
 export type LayoutPresetId = "standard_3col" | "agent_wide" | "focus_minimal";
-export type CalendarSourceType = "ics" | "caldav";
+export type CalendarSourceType = "ics" | "caldav" | "exchange";
 export type WeatherProvider = "open-meteo" | "custom";
 
 export interface CalendarSource {

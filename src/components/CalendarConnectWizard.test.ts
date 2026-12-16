@@ -48,15 +48,26 @@ describe("CalendarConnectWizard", () => {
     expect(source.password).toBeNull();
   });
 
-  it("requires a username and password for CalDAV accounts", async () => {
+  it("connects WeCom as an Exchange account with username and password", async () => {
     const wrapper = mount(CalendarConnectWizard);
     await providerCard(wrapper, "企业微信").trigger("click");
 
     const inputs = wrapper.findAll(".wizard-input");
-    expect((inputs[1].element as HTMLInputElement).value).toBe("https://caldav.wecom.work");
+    expect((inputs[1].element as HTMLInputElement).value).toBe("https://wecom.work");
     await wrapper.find(".wizard-primary").trigger("click");
 
     expect(wrapper.find(".wizard-error").text()).toContain("用户名");
     expect(wrapper.emitted("add")).toBeUndefined();
+
+    await inputs[2].setValue("user@example.wecom.work");
+    await inputs[3].setValue("generated-password");
+    await wrapper.find(".wizard-primary").trigger("click");
+
+    const source = wrapper.emitted("add")?.[0]?.[0] as CalendarSource;
+    expect(source.type).toBe("exchange");
+    expect(source.name).toBe("企业微信日程");
+    expect(source.url).toBe("https://wecom.work");
+    expect(source.username).toBe("user@example.wecom.work");
+    expect(source.password).toBe("generated-password");
   });
 });

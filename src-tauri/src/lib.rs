@@ -1,6 +1,7 @@
 pub mod calendar_sync;
 pub mod commands;
 pub mod config;
+pub mod eas_sync;
 pub mod hotkeys;
 pub mod local_server;
 pub mod mcp_bridge;

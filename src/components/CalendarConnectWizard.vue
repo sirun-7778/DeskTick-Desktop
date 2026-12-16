@@ -47,16 +47,16 @@ const providers: ProviderOption[] = [
     name: "企业微信",
     badge: "企",
     accent: "#2f8f83",
-    summary: "用企业微信自带的日程同步",
-    kind: "caldav",
+    summary: "用企业微信的 Exchange 账户同步",
+    kind: "exchange",
     defaultName: "企业微信日程",
-    defaultUrl: "https://caldav.wecom.work",
-    urlLabel: "服务器地址",
-    urlPlaceholder: "https://caldav.wecom.work",
+    defaultUrl: "https://wecom.work",
+    urlLabel: "服务器",
+    urlPlaceholder: "wecom.work",
     steps: [
       "打开企业微信，点击头像 → 设置 → 日程 → 同步至其他日历。",
-      "点击获取日历账号信息，页面会给出用户名和密码。",
-      "服务器地址已填好；填入用户名和密码，DeskTick 会自动查找你的日程。",
+      "页面会显示 Exchange 账户信息：复制账号 / 用户名，点击「获取密码」并复制专用密码。",
+      "服务器已填好（wecom.work）；填入账号和专用密码即可。DeskTick 会用 Exchange ActiveSync 只读拉取日程。",
     ],
   },
   {
@@ -174,7 +174,7 @@ function submit(): void {
 
   const normalizedUrl = normalizeAddress(url.value);
   if (!normalizedUrl) {
-    error.value = provider.kind === "caldav" ? "请填写服务器地址。" : "请粘贴订阅链接。";
+    error.value = provider.kind === "ics" ? "请粘贴订阅链接。" : "请填写服务器地址。";
     return;
   }
   try {
@@ -188,8 +188,9 @@ function submit(): void {
     return;
   }
 
-  if (provider.kind === "caldav" && (!username.value.trim() || !password.value)) {
-    error.value = "请填写日历页面给出的用户名和专用密码。";
+  const needsCredentials = provider.kind !== "ics";
+  if (needsCredentials && (!username.value.trim() || !password.value)) {
+    error.value = "请填写账号 / 用户名和专用密码（或密码）。";
     return;
   }
 
@@ -198,8 +199,8 @@ function submit(): void {
     name: name.value.trim() || provider.defaultName,
     type: provider.kind,
     url: normalizedUrl,
-    username: provider.kind === "caldav" ? username.value.trim() : null,
-    password: provider.kind === "caldav" ? password.value : null,
+    username: needsCredentials ? username.value.trim() : null,
+    password: needsCredentials ? password.value : null,
     enabled: true,
     syncIntervalMinutes: 10,
   };
@@ -274,13 +275,13 @@ function close(): void {
                   autocomplete="off"
                 />
               </label>
-              <template v-if="selected.kind === 'caldav'">
+              <template v-if="selected.kind !== 'ics'">
                 <label class="wizard-field">
                   <span>账号 / 用户名</span>
                   <input v-model="username" class="wizard-input" type="text" autocomplete="off" placeholder="粘贴日历页面给出的用户名" />
                 </label>
                 <label class="wizard-field">
-                  <span>专用密码</span>
+                  <span>{{ selected.kind === "exchange" ? "密码 / 专用密码" : "专用密码" }}</span>
                   <input v-model="password" class="wizard-input" type="password" autocomplete="new-password" placeholder="只保存在本机" />
                 </label>
               </template>

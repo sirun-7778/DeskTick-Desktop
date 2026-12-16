@@ -149,7 +149,7 @@ function endHM(value: string): string {
         <div class="empty-title">今天还没有日程</div>
         <div class="empty-sub">
           {{ board.config.calendars.length === 0
-            ? "在设置中添加 .ics 订阅或 CalDAV 日历源"
+      ? "在设置中连接飞书、企业微信、钉钉、滴答清单或其他日历"
             : "下拉刷新，或检查日历源连接" }}
         </div>
       </div>

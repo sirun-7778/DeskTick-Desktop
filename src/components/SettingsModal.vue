@@ -186,10 +186,20 @@ function toggleEdit(id: string): void {
 
 function sourceSummary(source: CalendarSource): string {
   const address = source.url.replace(/^https?:\/\//i, "");
-  if (source.type === "caldav") {
+  if (source.type === "caldav" || source.type === "exchange") {
     return `${source.username || "未填账号"} · ${address}`;
   }
   return address;
+}
+
+function sourceTypeLabel(source: CalendarSource): string {
+  if (source.type === "exchange") return "Exchange";
+  return source.type === "caldav" ? "CalDAV" : "ICS 订阅";
+}
+
+function sourceAddressLabel(source: CalendarSource): string {
+  if (source.type === "exchange") return "Exchange 服务器";
+  return source.type === "caldav" ? "服务器地址 / 日历地址" : "订阅链接";
 }
 
 function clearEditors(): void {
@@ -589,7 +599,7 @@ onUnmounted(() => {
           >
             <div class="source-top">
               <span class="source-index mono">#{{ index + 1 }}</span>
-              <span class="source-type">{{ source.type === "caldav" ? "CalDAV" : "ICS 订阅" }}</span>
+              <span class="source-type">{{ sourceTypeLabel(source) }}</span>
               <strong class="source-name">{{ source.name || "未命名日历" }}</strong>
               <label class="check-inline">
                 <input v-model="source.enabled" type="checkbox" />
@@ -635,7 +645,7 @@ onUnmounted(() => {
               </div>
               <label class="field">
                 <span class="field-label">
-                  {{ source.type === "caldav" ? "服务器地址 / 日历地址" : "订阅链接" }}
+                  {{ sourceAddressLabel(source) }}
                 </span>
                 <input
                   v-model="source.url"
@@ -643,7 +653,7 @@ onUnmounted(() => {
                   type="url"
                 />
               </label>
-              <div v-if="source.type === 'caldav'" class="grid-2">
+              <div v-if="source.type !== 'ics'" class="grid-2">
                 <label class="field">
                   <span class="field-label">账号 / 用户名</span>
                   <input

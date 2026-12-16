@@ -134,7 +134,7 @@ export function validateConfig(cfg: AppConfig): string[] {
       sourceIds.add(source.id);
     }
     if (!source.name.trim()) errors.push(`${label} 缺少名称`);
-    if (!["ics", "caldav"].includes(source.type)) {
+    if (!["ics", "caldav", "exchange"].includes(source.type)) {
       errors.push(`${label} 类型无效`);
     }
     if (!isHttpUrl(source.url)) {

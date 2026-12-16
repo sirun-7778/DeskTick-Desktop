@@ -570,6 +570,9 @@ async fn fetch_source(
             let text = fetch_caldav_source(client, source, day_start, day_end).await?;
             parse_ics_between(&text, &source.id, &source.name, day_start, day_end, now)
         }
+        CalendarSourceType::Exchange => {
+            crate::eas_sync::fetch_events(client, source, day_start, day_end, now).await
+        }
     }
 }
 
