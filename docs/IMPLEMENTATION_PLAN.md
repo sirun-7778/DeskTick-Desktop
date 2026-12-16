@@ -34,6 +34,8 @@
 
 | D24 | 用户要求待办也能自动同步；不接受手工导入 ICS 的快照方案。没有滴答开发者应用可做 OAuth，且普通用户不愿创建开发者应用 | 用滴答清单的「订阅滴答清单」URL 做只读自动同步：`AppConfig.todoFeeds` 保存同步源；`todo_sync.rs` 后台定时 GET（`webcal://`→`https://`），解析 VEVENT（滴答任务订阅）与 VTODO，生成 `import:<feedId>:<UID 哈希>` 待办；调度器每 60 秒检查、按源默认 10 分钟周期拉取，启动/新增源立即同步；前端合并到 localStorage，只替换该源导入项，保留手工待办、引脚与完成状态；失败保留上次成功项并显示错误。限制：订阅只含有日期任务、不含已完成任务，不写回；完整/双向同步需官方 OAuth |
 
+| D25 | 用户报告部分设置无法保存。查到的拦截点：企业微信旧 CalDAV 来源迁移为 Exchange 时，服务器地址被写成无协议的 `wecom.work`，前端 `validateConfig` 的 http(s) 校验因此报错，整张设置表单不能保存 | 迁移后地址改为 `https://wecom.work`；前端保存前统一规范化日历源地址（`webcal://`→`https://`，无协议补 `https://`）；前后端各加回归测试（迁移后的 config 通过校验、Exchange 源可保存）。本地应用已重启验证加载正常 |
+
 ### 环境检查结果
 
 - Node.js v24.19.0，pnpm 11.22.0
@@ -137,7 +139,7 @@
 | 检查项 | 结果 |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | 通过（lockfile 同步） |
-| `pnpm test` | 12 个测试文件、42 个用例全部通过（新增待办自动同步合并测试 1 个） |
+| `pnpm test` | 12 个测试文件、43 个用例全部通过（新增待办自动同步合并 1 个、设置保存 URL 回归 1 个） |
 | `pnpm build` | vue-tsc 类型检查 + Vite 生产构建通过 |
 | `cargo test` / `cargo check` | 40 个 Rust 单元测试通过；check 通过（新增待办订阅 VTODO/VEVENT 解析、去重、嵌套 VALARM、非 ICS 拒绝等测试） |
 | `pnpm tauri build` | 成功，Windows 平台配置只产出 `DeskTick_0.1.1_x64_en-US.msi`（3.96 MiB）；NSIS `-setup.exe` 已移除 |
@@ -147,6 +149,7 @@
 | 企业微信 Exchange ActiveSync | 实测原 CalDAV 预填 `caldav.wecom.work` 的 GET/PROPFIND 都返回 403；`wecom.work/Microsoft-Server-ActiveSync` 的 OPTIONS 返回 200，声明协议最高 14.0。用真实企业微信账号实测 `eas_sync.rs`：Provision → FolderSync → Sync 成功读取多条跨日日程，日期时间转换正确；本地应用重启后自动同步成功并更新 `cache_schedule.json`。旧 `caldav.wecom.work` 来源已自动迁移为 Exchange（账号密码保留）。第三方平台账号（飞书/钉钉/滴答）仍未联调 |
 | 天气城市解析 | 新增 `geocode_city` Tauri 命令及前端自动查询：失焦/回车/按钮触发，单结果直接填入，多个同名给出候选；单元测试覆盖 Open-Meteo Geocoding 响应解析与非法坐标过滤；用临时 Rust example 实测官方 API 返回威海坐标成功（不保留 example 文件） |
 | 待办自动同步 | `todoFeeds` 配置/校验/清理已接入；Rust 解析测试覆盖 VTODO/VEVENT、DUE/DTSTART、优先级、完成、取消、嵌套 VALARM、重复 UID 稳定去重；前端 store 测试覆盖自动合并、保留手工待办与本地引脚/完成、失败保留旧项、源中消失项清理；调度器与启动同步接线已通过编译。真实滴答订阅 URL 尚未由用户提供，待联调 |
+| 设置保存修复 | 迁移后的 WeCom Exchange config 通过 Rust `validate_config`（新增断言）；SettingsModal 回归测试覆盖 type=exchange、url=`wecom.work` 的旧配置在保存前规范化为 `https://wecom.work` 并成功关闭；本地应用使用最新 debug build 重启，健康检查正常 |
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
 | 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |

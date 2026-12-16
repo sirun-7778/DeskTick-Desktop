@@ -456,7 +456,7 @@ pub fn sanitize_config(mut config: AppConfig) -> AppConfig {
                 || lower.contains("://wecom.work")
             {
                 source.kind = CalendarSourceType::Exchange;
-                source.url = "wecom.work".into();
+                source.url = "https://wecom.work".into();
             }
         }
     }
@@ -597,10 +597,11 @@ mod tests {
         });
         let config = sanitize_config(config);
         assert_eq!(config.calendars[0].kind, CalendarSourceType::Exchange);
-        assert_eq!(config.calendars[0].url, "wecom.work");
+        assert_eq!(config.calendars[0].url, "https://wecom.work");
         assert_eq!(
             config.calendars[0].username.as_deref(),
             Some("user@example.wecom.work")
         );
+        assert!(validate_config(&config).is_empty());
     }
 }

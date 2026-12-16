@@ -29,6 +29,14 @@ function newTodoFeedId(): string {
   return `todo-feed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function normalizeCalendarUrl(raw: string): string {
+  let value = raw.trim().replace(/^webcal:\/\//i, "https://");
+  if (value && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+    value = `https://${value}`;
+  }
+  return value;
+}
+
 const draft = ref<AppConfig>(cloneConfig(board.config));
 const monitors = ref<MonitorInfo[]>([]);
 const errors = ref<string[]>([]);
@@ -175,7 +183,7 @@ function normalizeForSave(source: AppConfig): AppConfig {
   next.calendars = next.calendars.map((calendar) => ({
     ...calendar,
     name: calendar.name.trim(),
-    url: calendar.url.trim(),
+    url: normalizeCalendarUrl(calendar.url),
     username: calendar.username?.trim() || null,
     password: calendar.password || null,
   }));

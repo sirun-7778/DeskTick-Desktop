@@ -78,6 +78,38 @@ describe("SettingsModal", () => {
     wrapper.unmount();
   });
 
+  it("normalizes migrated Exchange server URLs so the settings can save", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const board = useBoardStore();
+    board.setConfig({
+      ...board.config,
+      calendars: [
+        {
+          id: "wecom",
+          name: "企业微信日程",
+          type: "exchange",
+          url: "wecom.work",
+          username: "user@example.wecom.work",
+          password: "secret",
+          enabled: true,
+          syncIntervalMinutes: 10,
+        },
+      ],
+    });
+    const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    await wrapper.find('[data-testid="settings-port"]').setValue("19002");
+    await wrapper.find('[data-testid="settings-save"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find(".notice.error").exists()).toBe(false);
+    expect(wrapper.emitted("close")).toHaveLength(1);
+    expect(board.config.calendars[0].url).toBe("https://wecom.work");
+    wrapper.unmount();
+  });
+
   it("rejects malformed hotkeys", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
