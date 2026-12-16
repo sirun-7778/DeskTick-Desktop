@@ -31,6 +31,15 @@ export interface WeatherConfig {
   customApiUrl?: string | null;
 }
 
+export interface GeocodeResult {
+  name: string;
+  latitude: number;
+  longitude: number;
+  admin1?: string | null;
+  country?: string | null;
+  timezone?: string | null;
+}
+
 export interface NightSleepConfig {
   enabled: boolean;
   startHour: number;

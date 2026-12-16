@@ -110,9 +110,10 @@ pub fn run() {
             commands::save_config,
             commands::list_monitors,
             commands::apply_display_settings,
-            commands::sync_calendars,
-            commands::sync_weather,
-            commands::set_focus_state
+    commands::sync_calendars,
+    commands::sync_weather,
+    commands::geocode_city,
+    commands::set_focus_state
         ])
         .run(tauri::generate_context!())
         .expect("error while running DeskTick");

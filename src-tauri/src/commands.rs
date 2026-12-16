@@ -184,6 +184,11 @@ pub async fn sync_weather(
 }
 
 #[tauri::command]
+pub async fn geocode_city(query: String) -> Result<Vec<weather_service::GeocodeResult>, String> {
+    weather_service::geocode_city(&query).await
+}
+
+#[tauri::command]
 pub fn set_focus_state(
     runtime: State<'_, Arc<Runtime>>,
     state: FocusState,

@@ -5,6 +5,7 @@ import type {
   AppConfig,
   CalendarSyncResult,
   FocusState,
+  GeocodeResult,
   MonitorInfo,
   SaveConfigResult,
   Snapshot,
@@ -188,6 +189,27 @@ export async function syncCalendars(): Promise<CalendarSyncResult> {
 export async function syncWeather(): Promise<WeatherSnapshot | null> {
   if (!isDesktop) return mockWeather();
   return invoke<WeatherSnapshot | null>("sync_weather");
+}
+
+const MOCK_CITIES: GeocodeResult[] = [
+  { name: "北京", admin1: "北京", country: "中国", latitude: 39.9042, longitude: 116.4074, timezone: "Asia/Shanghai" },
+  { name: "威海", admin1: "山东", country: "中国", latitude: 37.50914, longitude: 122.11356, timezone: "Asia/Shanghai" },
+  { name: "上海", admin1: "上海", country: "中国", latitude: 31.22222, longitude: 121.45806, timezone: "Asia/Shanghai" },
+];
+
+export async function geocodeCity(query: string): Promise<GeocodeResult[]> {
+  const text = query.trim();
+  if (text.length < 2) throw new Error("请输入至少 2 个字的城市名");
+  if (!isDesktop) {
+    const matches = MOCK_CITIES.filter(
+      (city) => city.name.includes(text) || text.includes(city.name),
+    );
+    if (matches.length === 0) {
+      throw new Error("没有找到匹配的城市，请换个写法或手动填写经纬度");
+    }
+    return matches;
+  }
+  return invoke<GeocodeResult[]>("geocode_city", { query: text });
 }
 
 export async function setFocusState(state: FocusState): Promise<void> {

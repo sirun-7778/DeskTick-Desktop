@@ -29,6 +29,7 @@
 | D19 | 默认 `selectPrev/Next` 为 `Alt+Up/Down`；若全局注册会劫持资源管理器等系统的 Alt+↑/↓ | 只把 `toggleFocus` / `togglePin` 注册为系统级全局快捷键；上下选择仅在 DeskTick 窗口聚焦时生效。四项仍可在设置中修改 |
 | D20 | 用户验收时指出：面对普通用户，不能要求懂平台 API；需要能看懂并连上的日历/日程同步 | 原文档只给了通用 CalDAV（举例提到企微/飞书/钉钉）且没有“滴答清单”。按用户要求改为极简向导：飞书/企微/钉钉用各自日历设置里生成的“服务器地址 + 用户名 + 专用密码”（服务商地址预填），后端 PROPFIND 自动找日历；滴答清单用它自己的「订阅滴答清单」URL 走 ICS 只读订阅；另保留“其他日历订阅 / 其他 CalDAV”。不引入开放平台 OAuth/AppID/AppSecret。真实账号仍需用户凭据联调 |
 | D21 | 后端重复 Web 设置页与桌面设置字段完全相同，没有新增对接能力 | 用户明确要求撤掉。已 revert 提交 `69f0f45`（revert commit `f130535`），删除 `/settings` 页面、`/api/config`、`/api/monitors` 与相关截图/文档；只保留桌面设置一个入口。随后以 v0.1.1 重新构建“简化日历连接”版本 |
+| D22 | 天气设置里改城市名不会改经纬度（用户配置曾出现“威海”配北京坐标）；用户询问能否按城市名自动定位 / 网络定位 / 系统定位 | 新增 Open-Meteo 官方 Geocoding API（`geocoding-api.open-meteo.com/v1/search`）：`geocode_city` Rust 命令，输入城市名失焦/回车/点「查找城市」自动解析；重名给出候选点选；无 API Key。经纬度仍可手动改，网络失败不阻塞保存。本轮不做 IP 定位（需第三方服务、受 VPN 影响且泄露 IP）和系统定位（需系统权限、跨平台复杂）；天气仍按经纬度请求 |
 
 ### 环境检查结果
 
@@ -63,7 +64,7 @@
 - [x] `CenterPane.vue`：模式标识、Agent 任务卡/进度条、今日日程时间轴、当前项高亮
 - [x] `RightPane.vue`：Pin 焦点卡、待办/DDL 列表、选择与快捷操作、新增表单
 - [x] `FocusOverlay.vue`：调时/启停/归零呼吸提醒/键盘与滚轮操作
-- [x] `SettingsModal.vue`：模式/主题/强调色/布局/多屏/热键/休眠/防残影/天气/日历/端口/超时，校验与保存；日历区改为“连接日历”向导入口，列表只展示摘要，原始地址/凭据折叠在“编辑”里
+- [x] `SettingsModal.vue`：模式/主题/强调色/布局/多屏/热键/休眠/防残影/天气/日历/端口/超时，校验与保存；日历区改为“连接日历”向导入口，列表只展示摘要，原始地址/凭据折叠在“编辑”里；天气城市名支持自动查经纬度与重名候选
 - [x] `CalendarConnectWizard.vue`：飞书/企微/钉钉/滴答清单/其他 ICS/其他 CalDAV 六个入口，按平台给出逐步指引，预填服务商地址；滴答走订阅 URL，三个企业日历走 CalDAV 专用密码
 - [x] `AntiBurnOverlay.vue`：夜间调暗、交互唤醒；Pixel Shift 由 `App.vue` 的定时偏移实现
 - [x] 电子宠物 4 态 SVG 资源与切换动画
@@ -73,7 +74,7 @@
 - [x] `config.rs`：`AppConfig` serde（camelCase）、默认值、校验、加载/保存、字段容错
 - [x] `state.rs`：共享运行时状态（Agent / Focus / 缓存 / 心跳时间）
 - [x] `local_server.rs`：Axum `127.0.0.1` 服务；`GET /health`、`GET /api/state`、`POST /api/agent`、`POST /api/focus/start`；校验、emit、超时 watchdog（15s 检查）
-- [x] `weather_service.rs`：Open-Meteo 拉取、WMO 码中文描述、磁盘缓存/离线回退
+- [x] `weather_service.rs`：Open-Meteo 拉取、WMO 码中文描述、磁盘缓存/离线回退；v0.1.1 补充 Open-Meteo Geocoding API 城市名→经纬度解析（`geocode_city` 命令）
 - [x] `calendar_sync.rs`：ICS 解析 + RRULE 展开 + CalDAV REPORT；v0.1.1 起支持 CalDAV PROPFIND 自动发现（principal → calendar-home-set → VEVENT 日历集合）、兼容直接日历 URL 与钉钉主日历路径兜底；按源缓存、错误保留旧数据；mock CalDAV 测试走通自动发现与 REPORT
 - [x] `mcp_bridge.rs`：`--mcp` stdio JSON-RPC；`initialize`、`tools/list`、`tools/call`（三个工具）
 - [x] `commands.rs`：配置读写、显示器枚举、全屏/置顶、初始快照、手动同步、焦点状态同步、热键更新
@@ -93,6 +94,7 @@
 - [x] `cargo test` / `cargo check`
 - [x] 启动冒烟：本地 HTTP `/health`、`/api/agent`、`/api/state` 与 UI 浏览器预览
 - [x] 日历连接向导实测：平台卡片、步骤说明、预填地址、表单校验与提交后的自动保存/同步提示；CalDAV 自动发现用本地 mock 服务器集成测试
+- [x] 天气城市名解析实测：Rust 实测调用 Open-Meteo Geocoding API 返回 `威海 37.50914 122.11356 山东 中国`；前端组件测试覆盖 `威海` 自动填经纬度并保存；用户要求本轮先不封装安装包
 - [x] 按文档 5.2 验收项逐条核对并记录结果
 - [x] 审查 `git status` / diff，提交并推送 GitHub
 
@@ -132,13 +134,14 @@
 | 检查项 | 结果 |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | 通过（lockfile 同步） |
-| `pnpm test` | 12 个测试文件、40 个用例全部通过（新增 CalendarConnectWizard 3 个、SettingsModal 连接入口 1 个） |
+| `pnpm test` | 12 个测试文件、41 个用例全部通过（新增 CalendarConnectWizard 3 个、SettingsModal 连接入口 1 个、天气城市解析 1 个） |
 | `pnpm build` | vue-tsc 类型检查 + Vite 生产构建通过 |
-| `cargo test` / `cargo check` | 28 个 Rust 单元测试通过；check 通过 |
+| `cargo test` / `cargo check` | 30 个 Rust 单元测试通过；check 通过 |
 | `pnpm tauri build` | 成功，Windows 平台配置只产出 `DeskTick_0.1.1_x64_en-US.msi`（3.96 MiB）；NSIS `-setup.exe` 已移除 |
 | 浏览器预览 | 通过 headless Edge 走通设置/模式/主题/布局/待办/聚焦交互并生成 `docs/screenshots/`；v0.1.1 新增 headless Edge 选择“连接日历”→ 平台卡片 → 飞书步骤表单并截图 `calendar-connect*.png` |
 | 日历连接向导 | 组件测试通过：飞书预填服务器地址并提交用户名/专用密码、滴答清单只填订阅链接并自动转换 `webcal://`、CalDAV 缺账号密码时阻止提交；SettingsModal 打开 6 个平台卡片。桌面端真实账号未联调 |
 | CalDAV 自动发现 | 新增 mock CalDAV 服务器集成测试（`#[tokio::test]`）：PROPFIND principal → calendar-home-set → 列出 VEVENT 日历 → REPORT 读取事件，4 次请求全部通过；单元测试覆盖 principal/home-set 解析、仅保留 VEVENT 日历、地址规范化 |
+| 天气城市解析 | 新增 `geocode_city` Tauri 命令及前端自动查询：失焦/回车/按钮触发，单结果直接填入，多个同名给出候选；单元测试覆盖 Open-Meteo Geocoding 响应解析与非法坐标过滤；用临时 Rust example 实测官方 API 返回威海坐标成功（不保留 example 文件）。与既有测试合计 30 个 Rust 单测 |
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
 | 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |

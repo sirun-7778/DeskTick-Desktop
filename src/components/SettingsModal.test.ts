@@ -51,6 +51,33 @@ describe("SettingsModal", () => {
     wrapper.unmount();
   });
 
+  it("resolves city coordinates through Open-Meteo geocoding", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const board = useBoardStore();
+    const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    const city = wrapper.find('[data-testid="settings-city"]');
+    await city.setValue("威海");
+    await city.trigger("change");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("已填入：威海");
+    expect(
+      Number((wrapper.find('[data-testid="settings-latitude"]').element as HTMLInputElement).value),
+    ).toBeCloseTo(37.5091, 4);
+    expect(
+      Number((wrapper.find('[data-testid="settings-longitude"]').element as HTMLInputElement).value),
+    ).toBeCloseTo(122.1136, 4);
+
+    await wrapper.find('[data-testid="settings-save"]').trigger("click");
+    await flushPromises();
+    expect(board.config.weather.cityName).toBe("威海");
+    expect(board.config.weather.latitude).toBeCloseTo(37.5091, 4);
+    wrapper.unmount();
+  });
+
   it("rejects malformed hotkeys", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

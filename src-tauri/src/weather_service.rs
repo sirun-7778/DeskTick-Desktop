@@ -12,6 +12,7 @@ use crate::state::{now_iso, Runtime};
 
 pub const CACHE_FILE: &str = "cache_weather.json";
 const OPEN_METEO_URL: &str = "https://api.open-meteo.com/v1/forecast";
+const GEOCODING_URL: &str = "https://geocoding-api.open-meteo.com/v1/search";
 const FETCH_TIMEOUT_SECS: u64 = 12;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -24,6 +25,98 @@ pub struct WeatherSnapshot {
     pub description: String,
     pub updated_at: String,
     pub from_cache: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GeocodeResult {
+    pub name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    #[serde(default)]
+    pub admin1: Option<String>,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(default)]
+    pub timezone: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GeocodeItem {
+    name: String,
+    latitude: f64,
+    longitude: f64,
+    #[serde(default)]
+    admin1: Option<String>,
+    #[serde(default)]
+    country: Option<String>,
+    #[serde(default)]
+    timezone: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GeocodeResponse {
+    results: Option<Vec<GeocodeItem>>,
+}
+
+fn build_geocode_results(body: &str) -> Result<Vec<GeocodeResult>, String> {
+    let response: GeocodeResponse = serde_json::from_str(body)
+        .map_err(|error| format!("城市搜索响应解析失败：{error}"))?;
+    let results: Vec<GeocodeResult> = response
+        .results
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|item| {
+            item.latitude.is_finite()
+                && item.longitude.is_finite()
+                && (-90.0..=90.0).contains(&item.latitude)
+                && (-180.0..=180.0).contains(&item.longitude)
+        })
+        .map(|item| GeocodeResult {
+            name: item.name,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            admin1: item.admin1,
+            country: item.country,
+            timezone: item.timezone,
+        })
+        .collect();
+    if results.is_empty() {
+        return Err("没有找到匹配的城市，请换个写法或手动填写经纬度".into());
+    }
+    Ok(results)
+}
+
+/// 通过 Open-Meteo 官方 Geocoding API 把城市名/邮编解析成经纬度。
+pub async fn geocode_city(query: &str) -> Result<Vec<GeocodeResult>, String> {
+    let query = query.trim();
+    if query.chars().count() < 2 {
+        return Err("请输入至少 2 个字的城市名".into());
+    }
+    let client = Client::builder()
+        .timeout(Duration::from_secs(FETCH_TIMEOUT_SECS))
+        .user_agent(format!("DeskTick/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|error| format!("创建 HTTP 客户端失败：{error}"))?;
+    let response = client
+        .get(GEOCODING_URL)
+        .query(&[
+            ("name", query),
+            ("count", "5"),
+            ("language", "zh"),
+            ("format", "json"),
+        ])
+        .send()
+        .await
+        .map_err(|error| format!("城市搜索网络请求失败：{error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("城市搜索接口返回 HTTP {}", response.status().as_u16()));
+    }
+    let body = response
+        .text()
+        .await
+        .map_err(|error| format!("读取城市搜索响应失败：{error}"))?;
+    build_geocode_results(&body)
 }
 
 pub fn describe_weather_code(code: i64) -> &'static str {
@@ -272,6 +365,38 @@ mod tests {
         assert_eq!(describe_weather_code(0), "晴");
         assert_eq!(describe_weather_code(95), "雷阵雨");
         assert_eq!(describe_weather_code(999), "未知天气");
+    }
+
+    #[test]
+    fn parses_geocoding_results() {
+        let body = r#"{
+            "results": [
+                {
+                    "name": "威海",
+                    "latitude": 37.50914,
+                    "longitude": 122.11356,
+                    "admin1": "山东",
+                    "country": "中国",
+                    "timezone": "Asia/Shanghai"
+                },
+                {
+                    "name": "坏数据",
+                    "latitude": 999.0,
+                    "longitude": 122.0
+                }
+            ]
+        }"#;
+        let results = build_geocode_results(body).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].name, "威海");
+        assert_eq!(results[0].admin1.as_deref(), Some("山东"));
+        assert!((results[0].latitude - 37.50914).abs() < 0.00001);
+    }
+
+    #[test]
+    fn rejects_empty_geocoding_results() {
+        assert!(build_geocode_results(r#"{"results":[]}"#).is_err());
+        assert!(build_geocode_results("{}").is_err());
     }
 
     #[test]

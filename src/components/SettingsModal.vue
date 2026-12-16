@@ -4,11 +4,12 @@ import { useBoardStore } from "@/stores/useBoardStore";
 import type {
   AppConfig,
   CalendarSource,
+  GeocodeResult,
   MonitorInfo,
 } from "@/types/protocol";
 import { defaultConfig } from "@/lib/defaults";
 import { isHexColor, validateConfig } from "@/lib/validation";
-import { listMonitors } from "@/lib/api";
+import { geocodeCity, listMonitors } from "@/lib/api";
 import { pad2 } from "@/lib/time";
 import CalendarConnectWizard from "./CalendarConnectWizard.vue";
 
@@ -30,6 +31,10 @@ const syncMessage = ref("");
 const wizardOpen = ref(false);
 const editingId = ref<string | null>(null);
 const calendarMessage = ref<{ kind: "ok" | "error"; text: string } | null>(null);
+const geocoding = ref(false);
+const geocodeResults = ref<GeocodeResult[]>([]);
+const geocodeMessage = ref<{ kind: "ok" | "hint" | "error"; text: string } | null>(null);
+const lastGeocodeQuery = ref(draft.value.weather.cityName.trim());
 
 const hours = Array.from({ length: 24 }, (_, index) => index);
 
@@ -46,6 +51,105 @@ const accentValue = computed({
 const accentLabel = computed(
   () => draft.value.accentColorOverride || "跟随主题",
 );
+
+const weatherCityCoordsMismatch = computed(() => {
+  const city = draft.value.weather.cityName.trim();
+  if (!city || city === "北京") return false;
+  const defaults = defaultConfig().weather;
+  return (
+    Math.abs(draft.value.weather.latitude - defaults.latitude) < 0.01 &&
+    Math.abs(draft.value.weather.longitude - defaults.longitude) < 0.01
+  );
+});
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function placeRegion(result: GeocodeResult): string {
+  return [result.admin1?.trim(), result.country?.trim()].filter(Boolean).join(" · ");
+}
+
+function clearGeocodeState(): void {
+  geocodeResults.value = [];
+  geocodeMessage.value = null;
+  lastGeocodeQuery.value = "";
+}
+
+function onCityInput(): void {
+  clearGeocodeState();
+}
+
+function applyGeocode(result: GeocodeResult): void {
+  const latitude = Math.round(result.latitude * 10000) / 10000;
+  const longitude = Math.round(result.longitude * 10000) / 10000;
+  draft.value.weather.cityName = result.name;
+  draft.value.weather.latitude = latitude;
+  draft.value.weather.longitude = longitude;
+  lastGeocodeQuery.value = result.name;
+  geocodeResults.value = [];
+  const region = placeRegion(result);
+  geocodeMessage.value = {
+    kind: "ok",
+    text: `已填入：${result.name}${region ? `（${region}）` : ""} · ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
+  };
+}
+
+async function lookupCity(): Promise<void> {
+  const query = draft.value.weather.cityName.trim();
+  if (query.length < 2) {
+    geocodeResults.value = [];
+    geocodeMessage.value = { kind: "error", text: "请输入至少 2 个字的城市名" };
+    return;
+  }
+  geocoding.value = true;
+  geocodeResults.value = [];
+  geocodeMessage.value = null;
+  try {
+    const results = await geocodeCity(query);
+    if (draft.value.weather.cityName.trim() !== query) return;
+    lastGeocodeQuery.value = query;
+    if (results.length === 1) {
+      applyGeocode(results[0]);
+    } else if (results.length > 1) {
+      geocodeResults.value = results;
+      geocodeMessage.value = {
+        kind: "hint",
+        text: `找到 ${results.length} 个地点，请选择一个后再保存：`,
+      };
+    } else {
+      geocodeMessage.value = { kind: "error", text: "没有找到匹配的城市，请换个写法或手动填写经纬度。" };
+    }
+  } catch (error) {
+    if (draft.value.weather.cityName.trim() === query) {
+      lastGeocodeQuery.value = query;
+      geocodeMessage.value = { kind: "error", text: `查找失败：${errorMessage(error)}` };
+    }
+  } finally {
+    geocoding.value = false;
+  }
+}
+
+async function onCityChange(): Promise<void> {
+  const query = draft.value.weather.cityName.trim();
+  if (geocoding.value || query.length < 2 || query === lastGeocodeQuery.value) return;
+  await lookupCity();
+}
+
+async function ensureCityResolved(): Promise<boolean> {
+  const query = draft.value.weather.cityName.trim();
+  if (query.length >= 2 && query !== lastGeocodeQuery.value) {
+    await lookupCity();
+  }
+  if (geocodeResults.value.length > 0) {
+    geocodeMessage.value = {
+      kind: "hint",
+      text: "找到多个同名地点，请先选择一个再保存。",
+    };
+    return false;
+  }
+  return true;
+}
 
 function normalizeForSave(source: AppConfig): AppConfig {
   const next = cloneConfig(source);
@@ -111,9 +215,13 @@ function restoreDefaults(): void {
   warnings.value = [];
   syncMessage.value = "";
   calendarMessage.value = null;
+  clearGeocodeState();
+  lastGeocodeQuery.value = draft.value.weather.cityName.trim();
 }
 
 async function persistDraft(closeOnSuccess: boolean): Promise<boolean> {
+  const cityResolved = await ensureCityResolved();
+  if (!cityResolved) return false;
   const next = normalizeForSave(draft.value);
   const validationErrors = validateConfig(next);
   if (validationErrors.length > 0) {
@@ -354,16 +462,30 @@ onUnmounted(() => {
                 <option value="custom">自定义（Open-Meteo 兼容）</option>
               </select>
             </label>
-            <label class="field">
+            <div class="field">
               <span class="field-label">城市名称</span>
-              <input
-                v-model="draft.weather.cityName"
-                class="field-input"
-                type="text"
-                maxlength="40"
-                placeholder="北京"
-              />
-            </label>
+              <div class="city-lookup-row">
+                <input
+                  v-model="draft.weather.cityName"
+                  class="field-input"
+                  type="text"
+                  maxlength="40"
+                  placeholder="北京"
+                  data-testid="settings-city"
+                  @input="onCityInput"
+                  @change="onCityChange"
+                  @keyup.enter="lookupCity"
+                />
+                <button
+                  class="ghost-btn small-btn city-lookup-btn"
+                  type="button"
+                  :disabled="geocoding"
+                  @click="lookupCity"
+                >
+                  {{ geocoding ? "查找中…" : "查找城市" }}
+                </button>
+              </div>
+            </div>
             <label class="field">
               <span class="field-label">刷新周期（分钟）</span>
               <input
@@ -375,7 +497,7 @@ onUnmounted(() => {
               />
             </label>
             <label class="field">
-              <span class="field-label">纬度</span>
+              <span class="field-label">纬度（自动填入）</span>
               <input
                 v-model.number="draft.weather.latitude"
                 class="field-input"
@@ -383,10 +505,11 @@ onUnmounted(() => {
                 step="0.0001"
                 min="-90"
                 max="90"
+                data-testid="settings-latitude"
               />
             </label>
             <label class="field">
-              <span class="field-label">经度</span>
+              <span class="field-label">经度（自动填入）</span>
               <input
                 v-model.number="draft.weather.longitude"
                 class="field-input"
@@ -394,6 +517,7 @@ onUnmounted(() => {
                 step="0.0001"
                 min="-180"
                 max="180"
+                data-testid="settings-longitude"
               />
             </label>
             <label class="field">
@@ -406,7 +530,34 @@ onUnmounted(() => {
               />
             </label>
           </div>
-          <span class="field-hint">离线时自动回退到本地缓存；接口需返回 Open-Meteo 的 current / daily 结构。</span>
+          <div
+            v-if="geocodeMessage"
+            class="geo-message"
+            :class="geocodeMessage.kind"
+            role="status"
+          >
+            {{ geocodeMessage.text }}
+          </div>
+          <div v-if="geocodeResults.length > 0" class="geo-results">
+            <button
+              v-for="(result, index) in geocodeResults"
+              :key="`${result.name}-${result.latitude}-${result.longitude}-${index}`"
+              class="geo-result"
+              type="button"
+              @click="applyGeocode(result)"
+            >
+              <span class="geo-name">{{ result.name }}</span>
+              <span class="geo-region">{{ placeRegion(result) }}</span>
+              <span class="geo-coords mono">{{ result.latitude.toFixed(4) }}, {{ result.longitude.toFixed(4) }}</span>
+            </button>
+          </div>
+          <p v-if="weatherCityCoordsMismatch" class="field-hint weather-mismatch">
+            城市名与当前经纬度可能不一致：经纬度仍是北京的默认值，请点击「查找城市」自动获取。
+          </p>
+          <span class="field-hint">
+            输入城市名后会自动通过 Open-Meteo 地理编码填入经纬度（如「威海」或「朝阳, 辽宁」），也可手动修改。
+            离线时自动回退到本地缓存；接口需返回 Open-Meteo 的 current / daily 结构。
+          </span>
         </section>
 
         <section class="section">
@@ -890,6 +1041,79 @@ onUnmounted(() => {
   outline: none;
   border-color: var(--accent-primary);
   background: var(--bg-panel);
+}
+
+.city-lookup-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.city-lookup-row .field-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.city-lookup-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.geo-message {
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.geo-message.ok { color: var(--accent-primary); }
+.geo-message.hint { color: var(--accent-warning); }
+.geo-message.error { color: var(--accent-danger); }
+
+.geo-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.geo-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.geo-result:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.geo-name {
+  min-width: 64px;
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.geo-region {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.geo-coords {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.weather-mismatch {
+  color: var(--accent-warning);
 }
 
 .range-input {
