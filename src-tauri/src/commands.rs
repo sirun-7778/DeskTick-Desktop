@@ -71,17 +71,6 @@ pub async fn save_config(
     runtime: State<'_, Arc<Runtime>>,
     config: AppConfig,
 ) -> Result<SaveConfigResult, String> {
-    save_config_for_app(&app, runtime.inner(), config, false).await
-}
-
-/// 保存并应用配置：桌面 IPC 与本地 Web 设置页共用同一套逻辑。
-/// `defer_old_http_abort` 在 Web 页面调用时延迟关闭旧端口，确保当前请求能返回。
-pub async fn save_config_for_app(
-    app: &AppHandle,
-    runtime: &Arc<Runtime>,
-    config: AppConfig,
-    defer_old_http_abort: bool,
-) -> Result<SaveConfigResult, String> {
     let errors = config::validate_config(&config);
     if !errors.is_empty() {
         return Err(errors.join("；"));
@@ -111,7 +100,7 @@ pub async fn save_config_for_app(
         match local_server::bind_and_spawn(
             config.local_http_port,
             app.clone(),
-            runtime.clone(),
+            runtime.inner().clone(),
         )
         .await
         {
@@ -136,26 +125,18 @@ pub async fn save_config_for_app(
             .expect("http handle lock poisoned")
             .replace(handle)
         {
-            if defer_old_http_abort {
-                // 让当前 HTTP 响应先写回浏览器，再关闭旧端口。
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-                    old.abort();
-                });
-            } else {
-                old.abort();
-            }
+            old.abort();
         }
     }
 
     if previous.hotkeys.toggle_focus != config.hotkeys.toggle_focus
         || previous.hotkeys.toggle_pin != config.hotkeys.toggle_pin
     {
-        warnings.extend(hotkeys::register_global_hotkeys(app, &config.hotkeys));
+        warnings.extend(hotkeys::register_global_hotkeys(&app, &config.hotkeys));
     }
 
     if let Err(error) = window::apply_display_settings(
-        app,
+        &app,
         config.target_monitor_index,
         config.always_on_top,
     ) {

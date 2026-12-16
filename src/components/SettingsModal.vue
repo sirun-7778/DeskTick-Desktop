@@ -604,10 +604,6 @@ onUnmounted(() => {
               <code>http://127.0.0.1:{{ draft.localHttpPort }}</code>
             </div>
             <div class="endpoint-row">
-              <span class="field-label">后端 Web 设置页</span>
-              <code>http://127.0.0.1:{{ draft.localHttpPort }}/settings</code>
-            </div>
-            <div class="endpoint-row">
               <span class="field-label">MCP 启动命令</span>
               <code>desktick --mcp</code>
             </div>

@@ -54,13 +54,6 @@ pub fn list_monitors<R: Runtime>(window: &WebviewWindow<R>) -> Result<Vec<Monito
         .collect())
 }
 
-pub fn list_monitors_for_app<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<MonitorInfo>, String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "主窗口不存在".to_string())?;
-    list_monitors(&window)
-}
-
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();

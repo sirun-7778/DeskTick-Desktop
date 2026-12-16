@@ -14,10 +14,6 @@ DeskTick 以 `1280×480`（8:3 超宽幅）为基准画布设计：左侧时钟/
 | Agent 模式（Night Focus） | 设置中心 |
 | ![Agent 模式](docs/screenshots/agent.png) | ![设置中心](docs/screenshots/settings.png) |
 
-后端 Web 设置页（`GET /settings`，由 Rust 本地服务直接托管）：
-
-![后端 Web 设置页](docs/screenshots/web-settings.png)
-
 ## 功能一览
 
 - **三种场景模式**：上班 `work`、学生 `study`、Agent 模式 `agent`。
@@ -29,7 +25,6 @@ DeskTick 以 `1280×480`（8:3 超宽幅）为基准画布设计：左侧时钟/
 - **电子宠物 Tick**：`sleep / typing / alert / happy` 四态。
 - **防残影**：夜间休眠降亮（鼠标/键盘临时唤醒）+ Pixel Shift 微像素偏移。
 - **Agent 协议**：本地 `127.0.0.1:18480` HTTP 接口 + `--mcp` stdio MCP Server；心跳超时自动回落。
-- **后端 Web 设置页**：应用运行时浏览器打开 `http://127.0.0.1:18480/settings`，可编辑全部配置；与桌面设置共享同一份 `config.json` 与保存/应用逻辑。
 - **托盘常驻**：关闭窗口隐藏到托盘，托盘菜单可显示、聚焦、打开设置、退出。
 
 ## 快速开始
@@ -75,17 +70,6 @@ pnpm tauri build      # 生成安装包（本机平台）
 - 日程缓存 `cache_schedule.json`、天气缓存 `cache_weather.json` 与配置文件同目录
 - 待办列表与完成/置顶状态保存在 WebView `localStorage`（键 `desktick.todos.v1`）
 - 修改本地 HTTP 端口时：端口可用则立即重启本地服务，不可用则拒绝保存
-- 调试/测试时可用环境变量 `DESKTICK_CONFIG_DIR` 指定独立的配置与缓存目录（正常使用无需设置）
-
-## 后端 Web 设置页
-
-DeskTick 运行时，Rust 本地服务会直接托管一个浏览器可访问的设置页：
-
-- 地址：`http://127.0.0.1:18480/settings`（根路径 `/` 返回同一页面；端口以实际配置为准）
-- 覆盖桌面设置弹窗里的全部配置：场景/主题/布局/强调色、目标倒计时、天气、日历源、窗口/多屏、热键、夜间休眠、Pixel Shift、心跳超时与本地端口
-- 保存请求走 `POST /api/config`，后端复用与桌面端相同的校验、写盘、热键重注册、窗口设置应用与 `config://updated` 事件通知
-- 浏览器端表单会读取 `GET /api/config` 与 `GET /api/monitors`；修改端口后旧端口会在响应返回后关闭，请用新端口重新打开页面
-- 页面 HTML 内嵌在 Rust 二进制中（`src-tauri/web-settings/index.html`），无外部资源依赖
 
 ## 日历源
 
@@ -114,12 +98,8 @@ DeskTick 运行时，Rust 本地服务会直接托管一个浏览器可访问的
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/`、`/settings` | 后端 Web 设置页（HTML） |
 | GET | `/health` | 服务状态、当前模式、版本、端口 |
 | GET | `/api/state` | 当前模式、生效主题/布局/强调色、Agent 状态、UI 覆盖、聚焦状态 |
-| GET | `/api/config` | 当前完整配置（`AppConfig` JSON，含日历源凭据） |
-| POST | `/api/config` | 校验并保存完整配置，返回 `{ config, warnings }`；非法配置返回 400 |
-| GET | `/api/monitors` | 当前显示器列表（供设置页选择目标显示器） |
 | POST | `/api/agent` | 更新 Agent 状态/进度/宠物/细节与 UI 覆盖；合法请求刷新心跳 |
 | POST | `/api/focus/start` | 打开聚焦倒计时并设置分钟数（1~120） |
 
@@ -205,7 +185,6 @@ python scripts/mock_agent.py --no-theme --no-reset
 ## 已知限制与安全说明
 
 - 本地 HTTP 接口无鉴权，本机任意进程均可调用；这是按文档设计的取舍，仅绑定回环地址并严格校验字段。请在可信的本机环境运行。
-- `GET /api/config` 会返回完整配置，其中 CalDAV 密码为明文；Web 设置页只应在本机浏览器打开，不要暴露到网络或不可信环境。
 - CalDAV 用户名/密码以明文保存在 `config.json`（按文档要求），请使用应用专用密码并保护好本机账号。
 - 待办仅保存在本机 WebView 的 localStorage，不跨设备同步。
 - 详细文档审查结论与实现决策见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
@@ -238,8 +217,6 @@ src-tauri/
 │   ├── window.rs           # 多屏/置顶窗口操作
 │   ├── scheduler.rs        # 周期刷新
 │   └── main.rs
-├── web-settings/index.html # 后端内嵌 Web 设置页
-├── tauri.windows.conf.json # Windows 仅构建 MSI
 ├── Cargo.toml / tauri.conf.json / capabilities / icons
 scripts/mock_agent.py
 .github/workflows/ci.yml, release.yml

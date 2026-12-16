@@ -3,23 +3,19 @@ use std::sync::Arc;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use crate::config::AppConfig;
 use crate::protocol::{
     apply_agent_payload, AgentPayload, AgentState, AgentUpdateEvent, FocusStartEvent,
     FocusStatus,
 };
 use crate::state::{now_iso, Runtime};
 use crate::window::show_main;
-
-/// 内嵌在二进制中的后端 Web 设置页面。
-const SETTINGS_HTML: &str = include_str!("../web-settings/index.html");
 
 #[derive(Clone)]
 pub struct ServerState {
@@ -56,46 +52,6 @@ async fn health(State(state): State<ServerState>) -> Json<Value> {
 
 async fn get_state(State(state): State<ServerState>) -> Json<Value> {
     Json(state_snapshot(&state.runtime))
-}
-
-async fn settings_page() -> Html<&'static str> {
-    Html(SETTINGS_HTML)
-}
-
-async fn get_config(State(state): State<ServerState>) -> Json<AppConfig> {
-    Json(state.runtime.config_snapshot())
-}
-
-async fn post_config(
-    State(state): State<ServerState>,
-    payload: Result<Json<AppConfig>, JsonRejection>,
-) -> Response {
-    let Json(config) = match payload {
-        Ok(value) => value,
-        Err(error) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "error": format!("请求体无效：{}", error.body_text()) })),
-            )
-                .into_response();
-        }
-    };
-
-    match crate::commands::save_config_for_app(&state.app, &state.runtime, config, true).await {
-        Ok(result) => (StatusCode::OK, Json(result)).into_response(),
-        Err(error) => (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response(),
-    }
-}
-
-async fn get_monitors(State(state): State<ServerState>) -> Response {
-    match crate::window::list_monitors_for_app(&state.app) {
-        Ok(monitors) => (StatusCode::OK, Json(monitors)).into_response(),
-        Err(error) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "error": error })),
-        )
-            .into_response(),
-    }
 }
 
 async fn post_agent(
@@ -207,12 +163,8 @@ async fn post_focus_start(
 
 pub fn router(state: ServerState) -> Router {
     Router::new()
-        .route("/", get(settings_page))
-        .route("/settings", get(settings_page))
         .route("/health", get(health))
         .route("/api/state", get(get_state))
-        .route("/api/config", get(get_config).post(post_config))
-        .route("/api/monitors", get(get_monitors))
         .route("/api/agent", post(post_agent))
         .route("/api/focus/start", post(post_focus_start))
         .with_state(state)
@@ -305,13 +257,6 @@ mod tests {
     use super::*;
     use crate::config::AppConfig;
     use crate::state::Runtime;
-
-    #[test]
-    fn settings_page_is_embedded() {
-        assert!(SETTINGS_HTML.contains("后端 Web 设置"));
-        assert!(SETTINGS_HTML.contains("saveButton"));
-        assert!(SETTINGS_HTML.contains("/api/config"));
-    }
 
     #[test]
     fn snapshot_contains_expected_fields() {
