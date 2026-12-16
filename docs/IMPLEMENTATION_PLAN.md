@@ -36,6 +36,8 @@
 
 | D25 | 用户报告部分设置无法保存。查到的拦截点：企业微信旧 CalDAV 来源迁移为 Exchange 时，服务器地址被写成无协议的 `wecom.work`，前端 `validateConfig` 的 http(s) 校验因此报错，整张设置表单不能保存 | 迁移后地址改为 `https://wecom.work`；前端保存前统一规范化日历源地址（`webcal://`→`https://`，无协议补 `https://`）；前后端各加回归测试（迁移后的 config 通过校验、Exchange 源可保存）。本地应用已重启验证加载正常 |
 
+| D26 | 推送后 GitHub Actions `CI / Rust (tests)` 连续失败（Frontend 成功），本地 Windows 却全绿 | 原因是 EAS/待办测试把运行机时区当成 Asia/Shanghai，而 GitHub `windows-latest` runner 是 UTC：全天事件的本地日期、带 TZID 的 DUE 时间和周循环的“今天”窗口断言因此不等。改为从 UTC 时刻推导本地日窗口、用本地时间反算 UTC DUE/DTSTART，测试不再依赖运行机时区；生产代码未改。推送 `089dd3a` 后 CI 两个 job 均成功（run 49834025100） |
+
 ### 环境检查结果
 
 - Node.js v24.19.0，pnpm 11.22.0
@@ -153,7 +155,7 @@
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
 | 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |
-| GitHub Actions CI | push 后 `Frontend (build + tests)` 与 `Rust (tests)` 两个 job 均成功 |
+| GitHub Actions CI | 最新 `089dd3a` push 后 run 49834025100：`Frontend (build + tests)` 与 `Rust (tests)` 两个 job 均成功（Rust 修复了测试对本地时区的依赖） |
 
 对照文档 5.2 的覆盖情况：
 
