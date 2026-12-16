@@ -136,6 +136,7 @@
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
 | 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |
+| GitHub Actions CI | push 后 `Frontend (build + tests)` 与 `Rust (tests)` 两个 job 均成功 |
 
 对照文档 5.2 的覆盖情况：
 
@@ -143,6 +144,6 @@
 2. **只读同步与离线**：ICS 解析、时区、RRULE、EXDATE、CalDAV XML 提取、按源缓存与错误回退有单元测试；真实企业微信/飞书/钉钉 CalDAV 账号未联调（需要用户凭据）。
 3. **聚焦倒计时**：状态机单元测试、组件键盘测试与预览页面交互验证通过（25:00 默认、1~120、运行态锁定、Space 启停、归零完成）。
 4. **Agent 协议与安全边界**：HTTP/MCP 实测通过；非法 progress/颜色返回 400；10 秒心跳超时回落实测通过；`scripts/mock_agent.py` 提供状态/进度/宠物/主题/聚焦演示。
-5. **跨平台打包**：Windows 本地 MSI/NSIS 构建成功；GitHub Actions 的 release workflow 已配置 Windows 与 macOS（Apple Silicon/Intel），本次会话未实际执行 GitHub Actions，也未在 macOS 上实机验证；macOS 解除隔离说明已写入 README 与 workflow。
+5. **跨平台打包**：Windows 本地 MSI/NSIS 构建成功；push 后 GitHub Actions CI（前端 + Rust）通过；release workflow 已配置 Windows 与 macOS（Apple Silicon/Intel），但本次未实际执行发布 workflow，也未在 macOS 上实机验证；macOS 解除隔离说明已写入 README 与 workflow。
 
 **环境备注**：在 DSH 命令沙箱中，位于工作区内的可执行文件被限制写入 `%APPDATA%`/`%LOCALAPPDATA%`（同一二进制复制到工作区外即可正常初始化 WebView2 并运行），因此桌面冒烟测试使用工作区外副本完成；这是本机命令沙箱限制，与 DeskTick 代码无关。发布安装包后或使用普通桌面启动不受此限制。
