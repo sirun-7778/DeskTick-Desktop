@@ -38,6 +38,8 @@
 
 | D26 | 推送后 GitHub Actions `CI / Rust (tests)` 连续失败（Frontend 成功），本地 Windows 却全绿 | 原因是 EAS/待办测试把运行机时区当成 Asia/Shanghai，而 GitHub `windows-latest` runner 是 UTC：全天事件的本地日期、带 TZID 的 DUE 时间和周循环的“今天”窗口断言因此不等。改为从 UTC 时刻推导本地日窗口、用本地时间反算 UTC DUE/DTSTART，测试不再依赖运行机时区；生产代码未改。推送 `089dd3a` 后 CI 两个 job 均成功（run 49834025100） |
 
+| D27 | 用户要求删除 Agent 模式，只保留工作、学生两种场景 | `SceneMode` 收敛为 `work`/`study`：前端类型、校验、模式选择器与 `modeLabel` 同步删除 `agent`；`LeftPane` 移除宠物槽位，只剩会议/目标倒计时；`CenterPane` 的 Agent 任务进度卡改为仅由 `agent.isActive` 触发（不再依赖场景模式）。旧配置若仍是 `mode:"agent"`，加载时迁移为 `work` 且保留其他配置。`/api/agent`、MCP、`ui_override`、宠物状态字段为协议兼容继续保留（宠物 UI 不再渲染）。测试同步更新：左栏改为验证学习模式目标倒计时，Rust 增加旧模式迁移测试 |
+
 ### 环境检查结果
 
 - Node.js v24.19.0，pnpm 11.22.0
@@ -67,14 +69,14 @@
 ### Phase 2 — 前端界面
 - [x] 三套主题 CSS（Obsidian / Braun / Night Focus）+ 主题变量表
 - [x] `App.vue`：1280×480 基准画布、ResizeObserver 等比缩放、事件监听、全局快捷键事件桥
-- [x] `LeftPane.vue`：时钟、日期、天气胶囊；work=下一场会议倒计时，study=目标倒计时，agent=宠物
+- [x] `LeftPane.vue`：时钟、日期、天气胶囊；work=下一场会议倒计时，study=目标倒计时（Agent 模式及宠物槽位已移除）
 - [x] `CenterPane.vue`：模式标识、Agent 任务卡/进度条、今日日程时间轴、当前项高亮
 - [x] `RightPane.vue`：Pin 焦点卡、待办/DDL 列表、选择与快捷操作、新增表单
 - [x] `FocusOverlay.vue`：调时/启停/归零呼吸提醒/键盘与滚轮操作
 - [x] `SettingsModal.vue`：模式/主题/强调色/布局/多屏/热键/休眠/防残影/天气/日历/端口/超时，校验与保存；日历区改为“连接日历”向导入口，列表只展示摘要，原始地址/凭据折叠在“编辑”里；天气城市名支持自动查经纬度与重名候选
 - [x] `CalendarConnectWizard.vue`：飞书/企微/钉钉/滴答清单/其他 ICS/其他 CalDAV 六个入口，按平台给出逐步指引，预填服务商地址；滴答走订阅 URL，三个企业日历走 CalDAV 专用密码
 - [x] `AntiBurnOverlay.vue`：夜间调暗、交互唤醒；Pixel Shift 由 `App.vue` 的定时偏移实现
-- [x] 电子宠物 4 态 SVG 资源与切换动画
+- [x] Agent 状态 4 态 SVG 资源保留；宠物 UI 槽位随 Agent 模式移除
 - [x] 组件测试（至少覆盖三栏关键渲染与设置校验）
 
 ### Phase 3 — Rust 后端
@@ -143,7 +145,7 @@
 | `pnpm install --frozen-lockfile` | 通过（lockfile 同步） |
 | `pnpm test` | 12 个测试文件、43 个用例全部通过（新增待办自动同步合并 1 个、设置保存 URL 回归 1 个） |
 | `pnpm build` | vue-tsc 类型检查 + Vite 生产构建通过 |
-| `cargo test` / `cargo check` | 40 个 Rust 单元测试通过；check 通过（新增待办订阅 VTODO/VEVENT 解析、去重、嵌套 VALARM、非 ICS 拒绝等测试） |
+| `cargo test` / `cargo check` | 41 个 Rust 单元测试通过；check 通过（新增待办订阅解析与 Agent 模式旧配置迁移测试） |
 | `pnpm tauri build` | 成功，Windows 平台配置只产出 `DeskTick_0.1.1_x64_en-US.msi`（3.96 MiB）；NSIS `-setup.exe` 已移除 |
 | 浏览器预览 | 通过 headless Edge 走通设置/模式/主题/布局/待办/聚焦交互并生成 `docs/screenshots/`；v0.1.1 新增 headless Edge 选择“连接日历”→ 平台卡片 → 飞书步骤表单并截图 `calendar-connect*.png` |
 | 日历连接向导 | 组件测试通过：飞书预填服务器地址并提交用户名/专用密码、企业微信按 Exchange 账户提交、滴答清单只填订阅链接并自动转换 `webcal://`、缺账号密码时阻止提交；SettingsModal 打开 6 个平台卡片 |
@@ -152,6 +154,7 @@
 | 天气城市解析 | 新增 `geocode_city` Tauri 命令及前端自动查询：失焦/回车/按钮触发，单结果直接填入，多个同名给出候选；单元测试覆盖 Open-Meteo Geocoding 响应解析与非法坐标过滤；用临时 Rust example 实测官方 API 返回威海坐标成功（不保留 example 文件） |
 | 待办自动同步 | `todoFeeds` 配置/校验/清理已接入；Rust 解析测试覆盖 VTODO/VEVENT、DUE/DTSTART、优先级、完成、取消、嵌套 VALARM、重复 UID 稳定去重；前端 store 测试覆盖自动合并、保留手工待办与本地引脚/完成、失败保留旧项、源中消失项清理；调度器与启动同步接线已通过编译。真实滴答订阅 URL 尚未由用户提供，待联调 |
 | 设置保存修复 | 迁移后的 WeCom Exchange config 通过 Rust `validate_config`（新增断言）；SettingsModal 回归测试覆盖 type=exchange、url=`wecom.work` 的旧配置在保存前规范化为 `https://wecom.work` 并成功关闭；本地应用使用最新 debug build 重启，健康检查正常 |
+| Agent 模式移除 | `SceneMode` 仅剩 `work`/`study`；`SettingsModal` 场景模式选项只剩工作、学生；`LeftPane` 不再渲染宠物槽位；`CenterPane` Agent 任务卡在 `agent.isActive` 时可叠加显示。Rust 测试覆盖 `mode:"agent"` 旧配置迁移为 `work` 且 `localHttpPort` 保留；前端 43 个、Rust 41 个测试通过 |
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
 | 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |

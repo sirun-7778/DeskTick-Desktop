@@ -160,8 +160,6 @@ export function modeLabel(mode: SceneMode): string {
       return "上班模式";
     case "study":
       return "学生模式";
-    case "agent":
-      return "Agent 模式";
   }
 }
 

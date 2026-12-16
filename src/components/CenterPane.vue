@@ -48,15 +48,9 @@ const scheduleCountText = computed(() => {
     : `今日 ${total} 项`;
 });
 
-const showAgent = computed(
-  () => board.config.mode === "agent" || agent.isActive,
-);
+const showAgent = computed(() => agent.isActive);
 
-const agentTitle = computed(
-  () =>
-    agent.agent.taskTitle.trim() ||
-    (board.config.mode === "agent" ? "等待任务下发" : ""),
-);
+const agentTitle = computed(() => agent.agent.taskTitle.trim());
 
 const progress = computed(() =>
   Math.min(100, Math.max(0, Math.round(agent.agent.progress))),

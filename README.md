@@ -2,36 +2,29 @@
 
 > 开源跨平台桌面效率看板与 AI Agent 伴侣 —— Tauri v2 + Vue 3 + TypeScript + Rust
 
-DeskTick 以 `1280×480`（8:3 超宽幅）为基准画布设计：左侧时钟/天气/倒计时/电子宠物，中间今日日程与 Agent 任务进度，右侧焦点置顶与待办/DDL。支持置顶悬浮、全屏到指定显示器、三套主题、聚焦倒计时、夜间防残影，并通过本地 HTTP / MCP 与桌面 Agent 联动。
+DeskTick 以 `1280×480`（8:3 超宽幅）为基准画布设计：左侧时钟/天气/倒计时，中间今日日程与 Agent 任务进度，右侧焦点置顶与待办/DDL。支持置顶悬浮、全屏到指定显示器、三套主题、聚焦倒计时、夜间防残影，并通过本地 HTTP / MCP 与桌面 Agent 联动。
 
 ## 界面预览
 
-> 以下为浏览器预览模式（`pnpm dev`，使用 mock 数据）的截图，实际桌面端数据来自日历/天气/Agent 同步。
+> 以下为浏览器预览模式（`pnpm dev`，使用 mock 数据）的截图，实际桌面端数据来自日历/天气/待办同步。
 
 | 主看板（Obsidian） | 聚焦倒计时 |
 | --- | --- |
 | ![主看板](docs/screenshots/overview.png) | ![聚焦倒计时](docs/screenshots/focus.png) |
-| Agent 模式（Night Focus） | 设置中心 |
-| ![Agent 模式](docs/screenshots/agent.png) | ![设置中心](docs/screenshots/settings.png) |
-
-连接日历向导（设置 → 日历与日程 → 连接日历）：
-
-| 选择日历应用 | 跟着步骤填写 |
-| --- | --- |
+| 连接日历向导（设置 → 日历与日程 → 连接日历） | 飞书连接步骤 |
 | ![连接日历](docs/screenshots/calendar-connect.png) | ![飞书连接向导](docs/screenshots/calendar-connect-feishu.png) |
 
 ## 功能一览
 
-- **三种场景模式**：上班 `work`、学生 `study`、Agent 模式 `agent`。
+- **两种场景模式**：上班 `work`、学生 `study`（Agent 模式已移除）。
 - **三套皮肤**：Obsidian（默认）/ Braun / Night Focus，支持 `#RRGGBB` 强调色覆盖与 Agent 受控覆盖。
 - **三个布局预设**：`standard_3col`（340/500/440）、`agent_wide`（300/640/340）、`focus_minimal`（300/980，隐藏右栏）。
 - **只读日历同步**：设置 → 连接日历，按向导接入飞书、企业微信、钉钉、滴答清单和其他 `.ics` / CalDAV 日历；不需要开发者账号或平台 API，支持基础 RRULE、本地缓存与失败回退。
 - **待办自动同步**：设置 → 待办自动同步，粘贴滴答清单「订阅滴答清单」URL，后台按周期自动把有日期的任务合并到待办列表；只读、去重、失败保留旧数据。
 - **天气**：Open-Meteo 或自定义 Open-Meteo 兼容接口，磁盘缓存离线回退。
 - **聚焦倒计时**：1~120 分钟，`Space` 启停、方向键/滚轮/按钮调时、Shift ±5、归零呼吸提醒。
-- **电子宠物 Tick**：`sleep / typing / alert / happy` 四态。
 - **防残影**：夜间休眠降亮（鼠标/键盘临时唤醒）+ Pixel Shift 微像素偏移。
-- **Agent 协议**：本地 `127.0.0.1:18480` HTTP 接口 + `--mcp` stdio MCP Server；心跳超时自动回落。
+- **Agent 协议**：本地 `127.0.0.1:18480` HTTP 接口 + `--mcp` stdio MCP Server；心跳超时自动回落。Agent 处于活动状态时在工作/学生模式内显示任务进度卡（不再有独立场景模式或宠物槽位）。
 - **托盘常驻**：关闭窗口隐藏到托盘，托盘菜单可显示、聚焦、打开设置、退出。
 
 ## 快速开始
@@ -229,7 +222,7 @@ python scripts/mock_agent.py --no-theme --no-reset
 
 ```text
 src/
-├── assets/pets/            # 4 态电子宠物 SVG
+├── assets/pets/            # 4 态 Agent 状态 SVG（宠物 UI 槽位已移除，协议字段保留）
 ├── themes/                 # obsidian / braun / night-focus CSS 变量
 ├── components/             # LeftPane / CenterPane / RightPane / FocusOverlay /
 │                           # SettingsModal / CalendarConnectWizard / AntiBurnOverlay（含测试）

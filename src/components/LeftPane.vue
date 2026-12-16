@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useBoardStore } from "@/stores/useBoardStore";
-import { useAgentStore } from "@/stores/useAgentStore";
 import { useFocusStore } from "@/stores/useFocusStore";
-import type { PetMood } from "@/types/protocol";
 import {
-  agentStatusLabel,
   daysUntilDate,
   formatCountdown,
   formatDateLabel,
@@ -13,16 +10,10 @@ import {
   formatTimeRange,
   nextScheduleItem,
   pad2,
-  petMoodLabel,
   weatherGlyph,
 } from "@/lib/time";
-import sleepPet from "@/assets/pets/sleep.svg";
-import typingPet from "@/assets/pets/typing.svg";
-import alertPet from "@/assets/pets/alert.svg";
-import happyPet from "@/assets/pets/happy.svg";
 
 const board = useBoardStore();
-const agent = useAgentStore();
 const focus = useFocusStore();
 
 const now = ref(new Date());
@@ -71,15 +62,6 @@ const weatherGlyphChar = computed(() =>
   weather.value ? weatherGlyph(weather.value.weatherCode) : "—",
 );
 
-const petMap: Record<PetMood, string> = {
-  sleep: sleepPet,
-  typing: typingPet,
-  alert: alertPet,
-  happy: happyPet,
-};
-const petSrc = computed(() => petMap[agent.agent.petMood] ?? sleepPet);
-const petLabel = computed(() => petMoodLabel(agent.agent.petMood));
-const agentStatus = computed(() => agentStatusLabel(agent.agent.status));
 </script>
 
 <template>
@@ -135,7 +117,7 @@ const agentStatus = computed(() => agentStatusLabel(agent.agent.status));
         </div>
       </template>
 
-      <template v-else-if="board.config.mode === 'study'">
+      <template v-else>
         <div class="slot-card study">
           <div class="slot-label">目标倒计时</div>
           <template v-if="examInfo">
@@ -144,17 +126,6 @@ const agentStatus = computed(() => agentStatusLabel(agent.agent.status));
             <div class="slot-meta">{{ examInfo.date }}</div>
           </template>
           <div v-else class="slot-empty">在设置中填写考试或目标日期</div>
-        </div>
-      </template>
-
-      <template v-else>
-        <div class="pet-card" :class="agent.agent.petMood">
-          <img class="pet-img" :src="petSrc" :alt="petLabel" draggable="false" />
-          <div class="pet-info">
-            <div class="pet-name">Tick</div>
-            <div class="pet-mood">{{ petLabel }}</div>
-            <div class="pet-status">{{ agentStatus }}</div>
-          </div>
         </div>
       </template>
     </div>
@@ -335,72 +306,4 @@ const agentStatus = computed(() => agentStatusLabel(agent.agent.status));
   color: var(--text-muted);
 }
 
-.pet-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 10px 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  background: var(--bg-inset);
-}
-
-.pet-img {
-  width: 112px;
-  height: 112px;
-  flex: none;
-  animation: pet-bob 3.4s ease-in-out infinite;
-  user-select: none;
-}
-
-.pet-card.alert .pet-img {
-  animation-duration: 1.1s;
-}
-
-.pet-card.typing .pet-img {
-  animation-duration: 2.2s;
-}
-
-.pet-info {
-  min-width: 0;
-}
-
-.pet-name {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.pet-mood {
-  margin-top: 3px;
-  font-size: 13px;
-  color: var(--accent-primary);
-}
-
-.pet-status {
-  margin-top: 8px;
-  padding: 3px 8px;
-  display: inline-block;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-chip);
-  font-size: 10px;
-  color: var(--text-secondary);
-}
-
-@keyframes pet-bob {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-1deg);
-  }
-  50% {
-    transform: translateY(-5px) rotate(1deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pet-img {
-    animation: none;
-  }
-}
 </style>

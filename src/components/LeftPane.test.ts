@@ -3,8 +3,6 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import LeftPane from "./LeftPane.vue";
 import { useBoardStore } from "@/stores/useBoardStore";
-import { useAgentStore } from "@/stores/useAgentStore";
-import { defaultAgentState } from "@/lib/defaults";
 
 describe("LeftPane", () => {
   beforeEach(() => {
@@ -54,22 +52,22 @@ describe("LeftPane", () => {
     wrapper.unmount();
   });
 
-  it("shows the pet mood in agent mode", () => {
+  it("shows the exam countdown in study mode without any agent pet slot", () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const board = useBoardStore();
-    const agent = useAgentStore();
-    board.setConfig({ ...board.config, mode: "agent" });
-    agent.applyEvent({
-      agent: { ...defaultAgentState(), status: "waiting_approval", petMood: "alert" },
-      uiOverride: null,
-      at: "2026-12-16T12:00:00Z",
+    const targetDate = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    board.setConfig({
+      ...board.config,
+      mode: "study",
+      examOrMilestoneTitle: "期末考试",
+      examOrMilestoneDate: targetDate,
     });
 
     const wrapper = mount(LeftPane, { global: { plugins: [pinia] } });
-    expect(wrapper.find(".pet-img").exists()).toBe(true);
-    expect(wrapper.text()).toContain("等你确认");
-    expect(wrapper.text()).toContain("等待确认");
+    expect(wrapper.text()).toContain("目标倒计时");
+    expect(wrapper.text()).toContain("期末考试");
+    expect(wrapper.find(".pet-card").exists()).toBe(false);
     wrapper.unmount();
   });
 });

@@ -16,7 +16,7 @@ describe("CenterPane", () => {
     setActivePinia(pinia);
     const board = useBoardStore();
     const agent = useAgentStore();
-    board.setConfig({ ...board.config, mode: "agent" });
+    board.setConfig({ ...board.config, mode: "work" });
     agent.applyEvent({
       agent: {
         ...defaultAgentState(),

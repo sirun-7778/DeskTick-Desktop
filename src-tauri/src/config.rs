@@ -13,7 +13,6 @@ pub enum SceneMode {
     #[default]
     Work,
     Study,
-    Agent,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -470,7 +469,7 @@ pub fn config_file(dir: &Path) -> PathBuf {
 pub fn load_config(dir: &Path) -> AppConfig {
     let path = config_file(dir);
     let parsed = match fs::read_to_string(&path) {
-        Ok(text) => match serde_json::from_str::<AppConfig>(&text) {
+        Ok(text) => match parse_config_text(&text) {
             Ok(config) => sanitize_config(config),
             Err(error) => {
                 log::warn!("config.json 解析失败，使用默认配置：{error}");
@@ -480,6 +479,16 @@ pub fn load_config(dir: &Path) -> AppConfig {
         Err(_) => AppConfig::default(),
     };
     parsed
+}
+
+fn parse_config_text(text: &str) -> Result<AppConfig, serde_json::Error> {
+    let mut value: serde_json::Value = serde_json::from_str(text)?;
+    // Agent mode was removed in v0.1.1. Keep the rest of a legacy config but
+    // fall back to the normal work scene instead of failing to deserialize it.
+    if value.get("mode").and_then(|mode| mode.as_str()) == Some("agent") {
+        value["mode"] = serde_json::Value::String("work".into());
+    }
+    serde_json::from_value(value)
 }
 
 pub fn save_config(dir: &Path, config: &AppConfig) -> Result<(), String> {
@@ -573,14 +582,22 @@ mod tests {
     fn saves_and_loads_roundtrip() {
         let dir = test_dir("config-roundtrip");
         let mut config = AppConfig::default();
-        config.mode = SceneMode::Agent;
+        config.mode = SceneMode::Study;
         config.local_http_port = 19001;
         save_config(&dir, &config).unwrap();
         let loaded = load_config(&dir);
-        assert_eq!(loaded.mode, SceneMode::Agent);
+        assert_eq!(loaded.mode, SceneMode::Study);
         assert_eq!(loaded.local_http_port, 19001);
         assert!(config_file(&dir).exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_agent_mode_migrates_to_work_without_losing_settings() {
+        let legacy = r#"{"version":"0.1.0","mode":"agent","localHttpPort":19123}"#;
+        let config = sanitize_config(parse_config_text(legacy).unwrap());
+        assert_eq!(config.mode, SceneMode::Work);
+        assert_eq!(config.local_http_port, 19123);
     }
 
     #[test]

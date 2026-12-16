@@ -4,7 +4,7 @@
  * Tauri IPC / 事件 / HTTP 响应统一使用 camelCase 状态对象。
  */
 
-export type SceneMode = "work" | "study" | "agent";
+export type SceneMode = "work" | "study";
 export type ThemeId = "obsidian" | "braun" | "night-focus";
 export type LayoutPresetId = "standard_3col" | "agent_wide" | "focus_minimal";
 export type CalendarSourceType = "ics" | "caldav" | "exchange";

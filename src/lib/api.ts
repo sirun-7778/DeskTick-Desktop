@@ -31,7 +31,7 @@ export const isDesktop =
 const MOCK_CONFIG_KEY = "desktick.mock.config.v1";
 
 function mergeConfig(base: AppConfig, saved: Partial<AppConfig>): AppConfig {
-  return {
+  const merged = {
     ...base,
     ...saved,
     hotkeys: { ...base.hotkeys, ...(saved.hotkeys ?? {}) },
@@ -41,6 +41,11 @@ function mergeConfig(base: AppConfig, saved: Partial<AppConfig>): AppConfig {
     calendars: saved.calendars ?? base.calendars,
     todoFeeds: saved.todoFeeds ?? base.todoFeeds,
   };
+  // Legacy browser-preview configs may still carry the removed Agent mode.
+  if (merged.mode !== "work" && merged.mode !== "study") {
+    merged.mode = base.mode;
+  }
+  return merged;
 }
 
 function mockConfig(): AppConfig {

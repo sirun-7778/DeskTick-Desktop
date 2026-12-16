@@ -432,7 +432,6 @@ onUnmounted(() => {
               <select v-model="draft.mode" class="field-input">
                 <option value="work">上班模式（work）</option>
                 <option value="study">学生模式（study）</option>
-                <option value="agent">Agent 模式（agent）</option>
               </select>
               <span class="field-hint">决定左栏倒计时槽位与默认展示内容。</span>
             </label>
@@ -449,7 +448,7 @@ onUnmounted(() => {
               <span class="field-label">布局预设</span>
               <select v-model="draft.layoutPreset" class="field-input">
                 <option value="standard_3col">标准三栏 340 / 500 / 440</option>
-                <option value="agent_wide">Agent 宽屏 300 / 640 / 340</option>
+                <option value="agent_wide">宽屏 300 / 640 / 340</option>
                 <option value="focus_minimal">极简专注 300 / 980（隐藏右栏）</option>
               </select>
               <span class="field-hint">1280×480 基准画布内等比铺排。</span>

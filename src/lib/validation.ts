@@ -48,7 +48,7 @@ function isIntInRange(value: number, min: number, max: number): boolean {
 export function validateConfig(cfg: AppConfig): string[] {
   const errors: string[] = [];
 
-  if (!["work", "study", "agent"].includes(cfg.mode)) {
+  if (!["work", "study"].includes(cfg.mode)) {
     errors.push("场景模式无效");
   }
   if (!["obsidian", "braun", "night-focus"].includes(cfg.theme)) {
