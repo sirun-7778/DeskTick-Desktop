@@ -26,6 +26,7 @@ DeskTick 以 `1280×480`（8:3 超宽幅）为基准画布设计：左侧时钟/
 - **三套皮肤**：Obsidian（默认）/ Braun / Night Focus，支持 `#RRGGBB` 强调色覆盖与 Agent 受控覆盖。
 - **三个布局预设**：`standard_3col`（340/500/440）、`agent_wide`（300/640/340）、`focus_minimal`（300/980，隐藏右栏）。
 - **只读日历同步**：设置 → 连接日历，按向导接入飞书、企业微信、钉钉、滴答清单和其他 `.ics` / CalDAV 日历；不需要开发者账号或平台 API，支持基础 RRULE、本地缓存与失败回退。
+- **待办自动同步**：设置 → 待办自动同步，粘贴滴答清单「订阅滴答清单」URL，后台按周期自动把有日期的任务合并到待办列表；只读、去重、失败保留旧数据。
 - **天气**：Open-Meteo 或自定义 Open-Meteo 兼容接口，磁盘缓存离线回退。
 - **聚焦倒计时**：1~120 分钟，`Space` 启停、方向键/滚轮/按钮调时、Shift ±5、归零呼吸提醒。
 - **电子宠物 Tick**：`sleep / typing / alert / happy` 四态。
@@ -100,6 +101,21 @@ pnpm tauri build      # 生成安装包（本机平台）
 - 需要用户先在自己已登录的日历应用里生成专用密码/订阅链接，然后填进 DeskTick；DeskTick 不保存用户的平台主密码。
 
 官方步骤参考：[飞书：设置本地系统日历与飞书日历之间的同步](https://www.feishu.cn/hc/zh-CN/articles/360043178673)、[企业微信：企业微信日程同步到其他日历](https://open.work.weixin.qq.com/help2/pc/20223)、[滴答清单：企业微信、钉钉、飞书等日历](https://help.dida365.com/articles/7190959806838996992)、[滴答清单：在第三方日历中订阅滴答清单](https://help.dida365.com/articles/6950000444106080256)。
+
+## 待办自动同步
+
+设置 → **待办自动同步** → 「+ 连接滴答清单待办」：
+
+1. 在滴答清单桌面端：头像 → 设置 → 关联与导入 → 其他 → 订阅滴答清单 → 获取 URL，选择要同步的清单并复制链接。
+2. 把链接粘贴到 DeskTick，设置显示名称和同步周期（默认 10 分钟）；保存后会立即尝试同步一次，之后后台自动定时同步。
+3. 同步结果合并到右侧「待办 / DDL」，不需要手工导出或导入。
+
+- 同步源支持滴答清单生成的订阅 URL（`webcal://` 会自动转为 `https://`），也接受其他含 `VTODO` 或 `VEVENT` 的 ICS 订阅链接。
+- 映射：`SUMMARY` → 标题；`DUE`（或 `DTSTART`）→ 截止时间；`PRIORITY` 1~4 → 紧急；`STATUS:COMPLETED` / `PERCENT-COMPLETE:100` → 已完成；`CANCELLED` 跳过。
+- 导入项使用 `import:<同步源 id>:<UID 哈希>` 作为 id，重复同步不会重复创建。成功同步会移除源里已经不存在的旧导入项；失败时保留上一次成功的待办，并在右侧待办区显示失败原因。
+- 只读：本地勾选/置顶会保留，但不会写回滴答清单；滴答清单里的新增、修改、删除会在下一次成功同步时反映过来。
+- **限制**：滴答清单的订阅 URL 只包含有日期的任务且不包含已完成任务，不能获得无日期任务、完整优先级或完成状态，也不是双向同步。完整待办同步/写回需要官方开放平台 OAuth（要注册开发者应用），不属于这一简单方案。
+- 手工待办与自动同步结果都保存在本机 WebView 的 localStorage，不跨设备同步。
 
 ## 天气
 
@@ -206,7 +222,7 @@ python scripts/mock_agent.py --no-theme --no-reset
 - 本地 HTTP 接口无鉴权，本机任意进程均可调用；这是按文档设计的取舍，仅绑定回环地址并严格校验字段。请在可信的本机环境运行。
 - CalDAV 用户名/密码以明文保存在 `config.json`（按文档要求），请使用应用专用密码并保护好本机账号。
 - 飞书 / 企业微信 / 钉钉 / 滴答清单连接按各平台自带 CalDAV、Exchange ActiveSync 或订阅链接实现，不涉及开发者 API / OAuth；均为只读。企业微信 Exchange 已用真实账号实测；飞书 / 钉钉 / 滴答清单真实账号未逐一联调。服务商页面路径可能变化，请以文内官方帮助链接为准。
-- 待办仅保存在本机 WebView 的 localStorage，不跨设备同步。
+- 手工待办和待办自动同步结果保存在本机 WebView 的 localStorage，不跨设备同步；同步源仅支持滴答清单等订阅 URL（只读、只含有日期的任务）。
 - 详细文档审查结论与实现决策见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
 
 ## 项目结构
@@ -231,6 +247,7 @@ src-tauri/
 │   ├── state.rs            # 共享运行期状态
 │   ├── calendar_sync.rs    # ICS / CalDAV 自动发现 / RRULE / 缓存
 │   ├── eas_sync.rs         # Exchange ActiveSync 只读日历（流程同步/循环日程）
+│   ├── todo_sync.rs        # 待办自动同步（ICS 订阅 → 本地待办）
 │   ├── weather_service.rs  # 天气与缓存
 │   ├── local_server.rs     # Axum 本地 HTTP 与心跳看门狗
 │   ├── mcp_bridge.rs       # stdio MCP Server

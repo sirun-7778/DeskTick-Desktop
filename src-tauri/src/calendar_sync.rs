@@ -692,16 +692,16 @@ pub async fn sync_due(
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
-struct RawProp {
-    name: String,
-    params: HashMap<String, String>,
-    value: String,
+pub(crate) struct RawProp {
+    pub(crate) name: String,
+    pub(crate) params: HashMap<String, String>,
+    pub(crate) value: String,
 }
 
 #[derive(Debug, Clone, Copy)]
-struct ParsedDate {
-    dt: DateTime<FixedOffset>,
-    is_date: bool,
+pub(crate) struct ParsedDate {
+    pub(crate) dt: DateTime<FixedOffset>,
+    pub(crate) is_date: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -723,7 +723,7 @@ struct RRuleSpec {
     by_month: Vec<u32>,
 }
 
-fn unfold_lines(input: &str) -> Vec<String> {
+pub(crate) fn unfold_lines(input: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for raw in input.lines() {
         let line = raw.trim_end_matches('\r');
@@ -758,7 +758,7 @@ fn split_head(head: &str) -> Vec<String> {
     parts
 }
 
-fn parse_property(line: &str) -> Option<RawProp> {
+pub(crate) fn parse_property(line: &str) -> Option<RawProp> {
     let mut in_quotes = false;
     let mut split_at = None;
     for (index, ch) in line.char_indices() {
@@ -788,7 +788,7 @@ fn parse_property(line: &str) -> Option<RawProp> {
     Some(RawProp { name, params, value })
 }
 
-fn unescape_text(value: &str) -> String {
+pub(crate) fn unescape_text(value: &str) -> String {
     let mut output = String::new();
     let mut chars = value.chars();
     while let Some(ch) = chars.next() {
@@ -808,7 +808,7 @@ fn unescape_text(value: &str) -> String {
     output
 }
 
-fn parse_prop_date(prop: &RawProp) -> Option<ParsedDate> {
+pub(crate) fn parse_prop_date(prop: &RawProp) -> Option<ParsedDate> {
     let value = prop.value.trim();
     let is_date_value = prop
         .params

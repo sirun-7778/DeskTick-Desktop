@@ -145,6 +145,25 @@ export function validateConfig(cfg: AppConfig): string[] {
     }
   });
 
+  const todoFeedIds = new Set<string>();
+  (cfg.todoFeeds ?? []).forEach((feed, index) => {
+    const label = `待办同步源 #${index + 1}`;
+    if (!feed.id.trim()) {
+      errors.push(`${label} 缺少 id`);
+    } else if (todoFeedIds.has(feed.id)) {
+      errors.push(`${label} 的 id 重复`);
+    } else {
+      todoFeedIds.add(feed.id);
+    }
+    if (!feed.name.trim()) errors.push(`${label} 缺少名称`);
+    if (!isHttpUrl(feed.url)) {
+      errors.push(`${label} 的订阅链接必须是 http(s) URL`);
+    }
+    if (!isIntInRange(feed.syncIntervalMinutes, 1, 1440)) {
+      errors.push(`${label} 的同步周期需在 1~1440 分钟之间`);
+    }
+  });
+
   const hotkeyFields: Array<[string, string]> = [
     ["聚焦快捷键", cfg.hotkeys.toggleFocus],
     ["置顶快捷键", cfg.hotkeys.togglePin],

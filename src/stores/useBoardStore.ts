@@ -5,6 +5,7 @@ import type {
   CalendarSyncResult,
   Snapshot,
   TodoItem,
+  TodoSyncResult,
   WeatherSnapshot,
 } from "@/types/protocol";
 import { defaultConfig, emptySyncResult } from "@/lib/defaults";
@@ -67,6 +68,8 @@ export const useBoardStore = defineStore("board", () => {
   const initialized = ref(false);
   const syncingCalendars = ref(false);
   const syncingWeather = ref(false);
+  const syncingTodos = ref(false);
+  const todoSyncMessage = ref("");
 
   /** 未完成置顶在前，其次普通未完成，最后已完成；同级紧急优先。 */
   const orderedTodos = computed<TodoItem[]>(() => {
@@ -143,6 +146,85 @@ export const useBoardStore = defineStore("board", () => {
 
   function setWeather(snapshot: WeatherSnapshot | null): void {
     weather.value = snapshot;
+  }
+
+  function feedIdFromImported(todoId: string): string | null {
+    if (!todoId.startsWith("import:")) return null;
+    const rest = todoId.slice("import:".length);
+    const separator = rest.lastIndexOf(":");
+    return separator > 0 ? rest.slice(0, separator) : null;
+  }
+
+  /**
+   * Mirror successful todo feeds into the local todo list.
+   * Manually created todos are never touched. Imported todos keep the local
+   * pinned/completed state on re-sync; failed feeds keep their previous items.
+   */
+  function applyTodoSyncResult(result: TodoSyncResult): void {
+    const feedById = new Map(result.feeds.map((feed) => [feed.sourceId, feed]));
+    const activeFeedIds = new Set(
+      config.value.todoFeeds.filter((feed) => feed.enabled).map((feed) => feed.id),
+    );
+    const previous = todos.value;
+    const previousById = new Map(previous.map((todo) => [todo.id, todo]));
+    const kept: TodoItem[] = [];
+    for (const todo of previous) {
+      const feedId = feedIdFromImported(todo.id);
+      if (!feedId) {
+        kept.push(todo);
+      } else if (!activeFeedIds.has(feedId)) {
+        // Feed was removed or disabled: also remove its imported todos.
+      } else {
+        const feedResult = feedById.get(feedId);
+        if (!feedResult || feedResult.error) {
+          kept.push(todo);
+        }
+        // Successful feeds are re-added below from the fresh result.
+      }
+    }
+    const imported: TodoItem[] = [];
+    for (const feed of result.feeds) {
+      if (feed.error) continue;
+      for (const item of feed.items) {
+        const old = previousById.get(item.id);
+        imported.push({
+          id: item.id,
+          title: item.title,
+          deadline: item.deadline ?? null,
+          priority: item.priority,
+          pinned: old?.pinned ?? false,
+          completed: Boolean(old?.completed) || item.completed,
+        });
+      }
+    }
+    todos.value = [...imported, ...kept];
+
+    const errors = result.feeds.filter((feed) => feed.error);
+    if (errors.length > 0) {
+      todoSyncMessage.value = `待办同步失败：${errors
+        .map((feed) => `${feed.sourceName}（${feed.error}）`)
+        .join("；")}`;
+    } else if (result.feeds.length > 0) {
+      const count = result.feeds.reduce((sum, feed) => sum + feed.items.length, 0);
+      todoSyncMessage.value = `待办已自动同步：${count} 条`;
+    }
+  }
+
+  async function syncTodoFeeds(): Promise<TodoSyncResult | null> {
+    if (!config.value.todoFeeds.some((feed) => feed.enabled)) return null;
+    syncingTodos.value = true;
+    try {
+      const result = await api.syncTodoFeeds();
+      applyTodoSyncResult(result);
+      return result;
+    } catch (error) {
+      todoSyncMessage.value = `待办同步失败：${
+        error instanceof Error ? error.message : String(error)
+      }`;
+      return null;
+    } finally {
+      syncingTodos.value = false;
+    }
   }
 
   async function syncCalendars(): Promise<CalendarSyncResult> {
@@ -271,6 +353,8 @@ export const useBoardStore = defineStore("board", () => {
     initialized,
     syncingCalendars,
     syncingWeather,
+    syncingTodos,
+    todoSyncMessage,
     init,
     setConfig,
     saveConfig,
@@ -279,6 +363,8 @@ export const useBoardStore = defineStore("board", () => {
     setWeather,
     syncCalendars,
     syncWeather,
+    syncTodoFeeds,
+    applyTodoSyncResult,
     selectTodo,
     selectNext,
     selectPrev,

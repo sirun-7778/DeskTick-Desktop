@@ -15,6 +15,7 @@ import type {
   AppConfig,
   CalendarSyncResult,
   FocusStartEvent,
+  TodoSyncResult,
   WeatherSnapshot,
 } from "@/types/protocol";
 import { EVENTS, isDesktop, onEvent } from "@/lib/api";
@@ -202,6 +203,11 @@ async function registerListeners(): Promise<void> {
     ),
   );
   unlisteners.push(
+    await onEvent<TodoSyncResult>(EVENTS.todoUpdated, (payload) =>
+      board.applyTodoSyncResult(payload),
+    ),
+  );
+  unlisteners.push(
     await onEvent<FocusStartEvent>(EVENTS.focusStart, (payload) => {
       settingsOpen.value = false;
       focus.open(payload.minutes, payload.autoStart);
@@ -238,6 +244,8 @@ onMounted(async () => {
   await registerListeners();
   const snapshot = await board.init();
   if (snapshot) agent.applySnapshot(snapshot);
+  // Catch up immediately on startup; the backend scheduler keeps it in sync afterwards.
+  void board.syncTodoFeeds();
 });
 
 onUnmounted(() => {

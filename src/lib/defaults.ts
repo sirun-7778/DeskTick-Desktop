@@ -43,6 +43,7 @@ export function defaultConfig(): AppConfig {
       customApiUrl: null,
     },
     calendars: [],
+    todoFeeds: [],
     localHttpPort: 18480,
     agentTimeoutSeconds: 600,
   };

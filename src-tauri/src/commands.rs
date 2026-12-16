@@ -139,6 +139,16 @@ pub async fn save_config(
         });
     }
 
+    if previous.todo_feeds != config.todo_feeds {
+        let todo_app = app.clone();
+        let todo_runtime = Arc::clone(runtime.inner());
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = crate::todo_sync::sync_all(&todo_app, &todo_runtime).await {
+                log::warn!("待办配置变更后同步失败：{error}");
+            }
+        });
+    }
+
     if previous.hotkeys.toggle_focus != config.hotkeys.toggle_focus
         || previous.hotkeys.toggle_pin != config.hotkeys.toggle_pin
     {
@@ -196,6 +206,14 @@ pub async fn sync_weather(
 #[tauri::command]
 pub async fn geocode_city(query: String) -> Result<Vec<weather_service::GeocodeResult>, String> {
     weather_service::geocode_city(&query).await
+}
+
+#[tauri::command]
+pub async fn sync_todo_feeds(
+    app: AppHandle,
+    runtime: State<'_, Arc<Runtime>>,
+) -> Result<crate::todo_sync::TodoSyncResult, String> {
+    crate::todo_sync::sync_all(&app, runtime.inner()).await
 }
 
 #[tauri::command]

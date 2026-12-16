@@ -6,6 +6,7 @@ import type {
   CalendarSource,
   GeocodeResult,
   MonitorInfo,
+  TodoFeedConfig,
 } from "@/types/protocol";
 import { defaultConfig } from "@/lib/defaults";
 import { isHexColor, validateConfig } from "@/lib/validation";
@@ -19,6 +20,13 @@ const board = useBoardStore();
 
 function cloneConfig(cfg: AppConfig): AppConfig {
   return JSON.parse(JSON.stringify(cfg)) as AppConfig;
+}
+
+function newTodoFeedId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `todo-feed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 const draft = ref<AppConfig>(cloneConfig(board.config));
@@ -171,6 +179,11 @@ function normalizeForSave(source: AppConfig): AppConfig {
     username: calendar.username?.trim() || null,
     password: calendar.password || null,
   }));
+  next.todoFeeds = next.todoFeeds.map((feed) => ({
+    ...feed,
+    name: feed.name.trim(),
+    url: feed.url.trim().replace(/^webcal:\/\//i, "https://"),
+  }));
   return next;
 }
 
@@ -218,9 +231,29 @@ function removeCalendar(index: number): void {
   warnings.value = [];
 }
 
+function addTodoFeed(): void {
+  const feed: TodoFeedConfig = {
+    id: newTodoFeedId(),
+    name: "滴答清单待办",
+    url: "",
+    enabled: true,
+    syncIntervalMinutes: 10,
+  };
+  draft.value.todoFeeds.push(feed);
+  errors.value = [];
+  warnings.value = [];
+}
+
+function removeTodoFeed(index: number): void {
+  draft.value.todoFeeds.splice(index, 1);
+  errors.value = [];
+  warnings.value = [];
+}
+
 function restoreDefaults(): void {
   const calendars = draft.value.calendars.map((calendar) => ({ ...calendar }));
-  draft.value = { ...defaultConfig(), calendars };
+  const todoFeeds = draft.value.todoFeeds.map((feed) => ({ ...feed }));
+  draft.value = { ...defaultConfig(), calendars, todoFeeds };
   clearEditors();
   warnings.value = [];
   syncMessage.value = "";
@@ -678,6 +711,72 @@ onUnmounted(() => {
                 改完点底部「保存」生效。想换一种连接方式，可以删除这个源后用「连接日历」重新添加。
               </p>
             </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h3>待办自动同步（只读）</h3>
+            <button class="ghost-btn" type="button" @click="addTodoFeed">
+              + 连接滴答清单待办
+            </button>
+          </div>
+          <p class="section-hint">
+            在滴答清单桌面端：头像 → 设置 → 关联与导入 → 其他 → 订阅滴答清单 → 获取 URL，
+            选择要同步的清单并复制链接，粘贴到下面。DeskTick 会按周期自动拉取有日期的任务，
+            合并到「待办 / DDL」，不需要手工导出导入。
+          </p>
+          <p class="section-hint">
+            只读：滴答清单里的新增、修改、完成或删除会在下次同步时反映到 DeskTick；
+            在 DeskTick 本地勾选/置顶不会写回滴答清单。滴答清单订阅只包含有日期的任务，
+            已完成的任务不会出现在订阅中。
+          </p>
+          <div v-if="draft.todoFeeds.length === 0" class="empty-sources">
+            还没有待办同步源。点击右上角「连接滴答清单待办」添加。
+          </div>
+          <div v-for="(feed, index) in draft.todoFeeds" :key="feed.id" class="source-card">
+            <div class="source-top">
+              <span class="source-index mono">#{{ index + 1 }}</span>
+              <span class="source-type">待办订阅</span>
+              <strong class="source-name">{{ feed.name || "未命名待办源" }}</strong>
+              <label class="check-inline">
+                <input v-model="feed.enabled" type="checkbox" />
+                启用
+              </label>
+              <button
+                class="ghost-btn danger small-btn"
+                type="button"
+                @click="removeTodoFeed(index)"
+              >
+                删除
+              </button>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field-label">显示名称</span>
+                <input v-model="feed.name" class="field-input" type="text" maxlength="40" />
+              </label>
+              <label class="field">
+                <span class="field-label">同步周期（分钟）</span>
+                <input
+                  v-model.number="feed.syncIntervalMinutes"
+                  class="field-input"
+                  type="number"
+                  min="1"
+                  max="1440"
+                />
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">滴答清单「获取 URL」链接</span>
+              <input
+                v-model="feed.url"
+                class="field-input"
+                type="url"
+                placeholder="https://dida365.com/pub/calendar/feeds/..."
+              />
+            </label>
+            <p class="source-edit-hint">保存后会自动尝试同步一次；之后按周期在后台自动同步。</p>
           </div>
         </section>
 

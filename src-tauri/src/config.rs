@@ -86,6 +86,28 @@ impl Default for CalendarSource {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
+pub struct TodoFeedConfig {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub enabled: bool,
+    pub sync_interval_minutes: u32,
+}
+
+impl Default for TodoFeedConfig {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: "滴答清单待办".into(),
+            url: String::new(),
+            enabled: true,
+            sync_interval_minutes: 10,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct WeatherConfig {
     pub provider: WeatherProvider,
     pub city_name: String,
@@ -190,6 +212,8 @@ pub struct AppConfig {
     pub pixel_shift: PixelShiftConfig,
     pub weather: WeatherConfig,
     pub calendars: Vec<CalendarSource>,
+    #[serde(default)]
+    pub todo_feeds: Vec<TodoFeedConfig>,
     pub local_http_port: u16,
     pub agent_timeout_seconds: u32,
 }
@@ -211,6 +235,7 @@ impl Default for AppConfig {
             pixel_shift: PixelShiftConfig::default(),
             weather: WeatherConfig::default(),
             calendars: Vec::new(),
+            todo_feeds: Vec::new(),
             local_http_port: 18480,
             agent_timeout_seconds: 600,
         }
@@ -310,6 +335,25 @@ pub fn validate_config(config: &AppConfig) -> Vec<String> {
             errors.push(format!("{label} 的地址必须是 http(s) URL"));
         }
         if !(1..=1440).contains(&source.sync_interval_minutes) {
+            errors.push(format!("{label} 的同步周期需在 1~1440 分钟之间"));
+        }
+    }
+
+    let mut todo_feed_ids = HashSet::new();
+    for (index, feed) in config.todo_feeds.iter().enumerate() {
+        let label = format!("待办同步源 #{}", index + 1);
+        if feed.id.trim().is_empty() {
+            errors.push(format!("{label} 缺少 id"));
+        } else if !todo_feed_ids.insert(feed.id.clone()) {
+            errors.push(format!("{label} 的 id 重复"));
+        }
+        if feed.name.trim().is_empty() {
+            errors.push(format!("{label} 缺少名称"));
+        }
+        if !is_http_url(&feed.url) {
+            errors.push(format!("{label} 的订阅链接必须是 http(s) URL"));
+        }
+        if !(1..=1440).contains(&feed.sync_interval_minutes) {
             errors.push(format!("{label} 的同步周期需在 1~1440 分钟之间"));
         }
     }

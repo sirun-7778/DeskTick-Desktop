@@ -32,6 +32,8 @@
 | D22 | 天气设置里改城市名不会改经纬度（用户配置曾出现“威海”配北京坐标）；用户询问能否按城市名自动定位 / 网络定位 / 系统定位 | 新增 Open-Meteo 官方 Geocoding API（`geocoding-api.open-meteo.com/v1/search`）：`geocode_city` Rust 命令，输入城市名失焦/回车/点「查找城市」自动解析；重名给出候选点选；无 API Key。经纬度仍可手动改，网络失败不阻塞保存。保存天气配置有变化时立即异步刷新一次天气。本轮不做 IP 定位（需第三方服务、受 VPN 影响且泄露 IP）和系统定位（需系统权限、跨平台复杂）；天气仍按经纬度请求 |
 | D23 | 企业微信 403：客户端「同步至其他日历」实际给的是 Exchange 账户（服务器 `wecom.work`、账号、专用密码）；`caldav.wecom.work` 实测对 GET/PROPFIND 都返回 403，仅 `wecom.work/Microsoft-Server-ActiveSync` 的 OPTIONS 返回 200（MS-ASProtocolVersions 到 14.0） | 新增 `eas_sync.rs`：最小 Exchange ActiveSync 只读客户端（WBXML 编解码 + Provision + FolderSync + Sync，协议 14.0），把日历项（Subject/Start/End/Location/AllDay/UID/Recurrence）转成 ICS 交给既有解析管线（今日过滤、基本循环规则）。`CalendarSource.type` 扩展 `exchange`；企业微信向导改为 Exchange 流程；旧 `caldav.wecom.work` 配置在加载时自动迁移为 Exchange（保留账号密码）。已用真实企业微信账号实测读取到 3 条跨日日程成功。仍为只读，不涉及开发者 API/OAuth |
 
+| D24 | 用户要求待办也能自动同步；不接受手工导入 ICS 的快照方案。没有滴答开发者应用可做 OAuth，且普通用户不愿创建开发者应用 | 用滴答清单的「订阅滴答清单」URL 做只读自动同步：`AppConfig.todoFeeds` 保存同步源；`todo_sync.rs` 后台定时 GET（`webcal://`→`https://`），解析 VEVENT（滴答任务订阅）与 VTODO，生成 `import:<feedId>:<UID 哈希>` 待办；调度器每 60 秒检查、按源默认 10 分钟周期拉取，启动/新增源立即同步；前端合并到 localStorage，只替换该源导入项，保留手工待办、引脚与完成状态；失败保留上次成功项并显示错误。限制：订阅只含有日期任务、不含已完成任务，不写回；完整/双向同步需官方 OAuth |
+
 ### 环境检查结果
 
 - Node.js v24.19.0，pnpm 11.22.0
@@ -135,15 +137,16 @@
 | 检查项 | 结果 |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | 通过（lockfile 同步） |
-| `pnpm test` | 12 个测试文件、41 个用例全部通过（新增 CalendarConnectWizard 3 个、SettingsModal 连接入口 1 个、天气城市解析 1 个） |
+| `pnpm test` | 12 个测试文件、42 个用例全部通过（新增待办自动同步合并测试 1 个） |
 | `pnpm build` | vue-tsc 类型检查 + Vite 生产构建通过 |
-| `cargo test` / `cargo check` | 36 个 Rust 单元测试通过；check 通过（新增 EAS WBXML、循环日程、全天事件、旧配置迁移等测试） |
+| `cargo test` / `cargo check` | 40 个 Rust 单元测试通过；check 通过（新增待办订阅 VTODO/VEVENT 解析、去重、嵌套 VALARM、非 ICS 拒绝等测试） |
 | `pnpm tauri build` | 成功，Windows 平台配置只产出 `DeskTick_0.1.1_x64_en-US.msi`（3.96 MiB）；NSIS `-setup.exe` 已移除 |
 | 浏览器预览 | 通过 headless Edge 走通设置/模式/主题/布局/待办/聚焦交互并生成 `docs/screenshots/`；v0.1.1 新增 headless Edge 选择“连接日历”→ 平台卡片 → 飞书步骤表单并截图 `calendar-connect*.png` |
 | 日历连接向导 | 组件测试通过：飞书预填服务器地址并提交用户名/专用密码、企业微信按 Exchange 账户提交、滴答清单只填订阅链接并自动转换 `webcal://`、缺账号密码时阻止提交；SettingsModal 打开 6 个平台卡片 |
 | CalDAV 自动发现 | 新增 mock CalDAV 服务器集成测试（`#[tokio::test]`）：PROPFIND principal → calendar-home-set → 列出 VEVENT 日历 → REPORT 读取事件，4 次请求全部通过；单元测试覆盖 principal/home-set 解析、仅保留 VEVENT 日历、地址规范化 |
 | 企业微信 Exchange ActiveSync | 实测原 CalDAV 预填 `caldav.wecom.work` 的 GET/PROPFIND 都返回 403；`wecom.work/Microsoft-Server-ActiveSync` 的 OPTIONS 返回 200，声明协议最高 14.0。用真实企业微信账号实测 `eas_sync.rs`：Provision → FolderSync → Sync 成功读取多条跨日日程，日期时间转换正确；本地应用重启后自动同步成功并更新 `cache_schedule.json`。旧 `caldav.wecom.work` 来源已自动迁移为 Exchange（账号密码保留）。第三方平台账号（飞书/钉钉/滴答）仍未联调 |
 | 天气城市解析 | 新增 `geocode_city` Tauri 命令及前端自动查询：失焦/回车/按钮触发，单结果直接填入，多个同名给出候选；单元测试覆盖 Open-Meteo Geocoding 响应解析与非法坐标过滤；用临时 Rust example 实测官方 API 返回威海坐标成功（不保留 example 文件） |
+| 待办自动同步 | `todoFeeds` 配置/校验/清理已接入；Rust 解析测试覆盖 VTODO/VEVENT、DUE/DTSTART、优先级、完成、取消、嵌套 VALARM、重复 UID 稳定去重；前端 store 测试覆盖自动合并、保留手工待办与本地引脚/完成、失败保留旧项、源中消失项清理；调度器与启动同步接线已通过编译。真实滴答订阅 URL 尚未由用户提供，待联调 |
 | 桌面冒烟（release） | `/health` 200；`/api/agent` 合法请求 200、越界 progress 与非法颜色 400；`/api/focus/start` 200；`--mcp` 的 initialize、notifications、tools/list、三个 tools/call 均正常；关闭窗口后进程存活（托盘）；天气缓存写入 `%APPDATA%\DeskTick\cache_weather.json` |
 | 心跳超时 | 以 `agentTimeoutSeconds=10` 配置实测：约 16 秒后状态回落 `idle`、宠物 `sleep`、`uiOverride=null`，任务字段清空 |
 | 桌面外壳 | Tauri 窗口创建成功，WebView2 初始化成功，本地 HTTP 监听 18480 |

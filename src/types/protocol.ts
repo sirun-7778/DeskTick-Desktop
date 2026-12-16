@@ -21,6 +21,35 @@ export interface CalendarSource {
   syncIntervalMinutes: number;
 }
 
+export interface TodoFeedConfig {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  syncIntervalMinutes: number;
+}
+
+export interface SyncedTodo {
+  id: string;
+  title: string;
+  deadline?: string | null;
+  priority: "normal" | "urgent";
+  completed: boolean;
+}
+
+export interface TodoFeedSyncResult {
+  sourceId: string;
+  sourceName: string;
+  items: SyncedTodo[];
+  error?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface TodoSyncResult {
+  feeds: TodoFeedSyncResult[];
+  updatedAt: string;
+}
+
 export interface WeatherConfig {
   provider: WeatherProvider;
   cityName: string;
@@ -76,6 +105,7 @@ export interface AppConfig {
   pixelShift: PixelShiftConfig;
   weather: WeatherConfig;
   calendars: CalendarSource[];
+  todoFeeds: TodoFeedConfig[];
   localHttpPort: number;
   agentTimeoutSeconds: number;
 }

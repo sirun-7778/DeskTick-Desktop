@@ -10,6 +10,7 @@ import type {
   SaveConfigResult,
   Snapshot,
   ScheduleItem,
+  TodoSyncResult,
   WeatherSnapshot,
 } from "@/types/protocol";
 import {
@@ -38,6 +39,7 @@ function mergeConfig(base: AppConfig, saved: Partial<AppConfig>): AppConfig {
     pixelShift: { ...base.pixelShift, ...(saved.pixelShift ?? {}) },
     weather: { ...base.weather, ...(saved.weather ?? {}) },
     calendars: saved.calendars ?? base.calendars,
+    todoFeeds: saved.todoFeeds ?? base.todoFeeds,
   };
 }
 
@@ -212,6 +214,13 @@ export async function geocodeCity(query: string): Promise<GeocodeResult[]> {
   return invoke<GeocodeResult[]>("geocode_city", { query: text });
 }
 
+export async function syncTodoFeeds(): Promise<TodoSyncResult> {
+  if (!isDesktop) {
+    return { feeds: [], updatedAt: new Date().toISOString() };
+  }
+  return invoke<TodoSyncResult>("sync_todo_feeds");
+}
+
 export async function setFocusState(state: FocusState): Promise<void> {
   if (!isDesktop) return;
   await invoke("set_focus_state", { state });
@@ -222,6 +231,7 @@ export const EVENTS = {
   configUpdated: "config://updated",
   scheduleUpdated: "schedule://updated",
   weatherUpdated: "weather://updated",
+  todoUpdated: "todos://updated",
   focusStart: "focus://start",
   hotkeyToggleFocus: "hotkey://toggle-focus",
   hotkeyTogglePin: "hotkey://toggle-pin",

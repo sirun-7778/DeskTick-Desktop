@@ -108,6 +108,13 @@ function submit(): void {
       <h3 class="pane-title">待办 / DDL</h3>
       <span class="pane-count">{{ openCount }}</span>
     </div>
+    <p
+      v-if="board.todoSyncMessage"
+      class="todo-sync-note"
+      :class="{ error: board.todoSyncMessage.includes('失败') }"
+    >
+      {{ board.todoSyncMessage }}
+    </p>
 
     <form class="todo-form" @submit.prevent="submit">
       <input
@@ -282,6 +289,18 @@ function submit(): void {
 
 .todo-header .pane-count {
   margin-left: auto;
+}
+
+.todo-sync-note {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.todo-sync-note.error {
+  color: var(--accent-danger);
 }
 
 .todo-form {

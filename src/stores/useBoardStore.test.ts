@@ -80,4 +80,81 @@ describe("useBoardStore", () => {
     board.removeTodo(first);
     expect(board.selectedTodoId).toBeNull();
   });
+
+  it("mirrors automatic todo feeds while keeping manual todos", async () => {
+    const board = useBoardStore();
+    board.setConfig({
+      ...board.config,
+      todoFeeds: [
+        {
+          id: "feed-1",
+          name: "滴答清单待办",
+          url: "https://dida365.com/pub/calendar/feeds/example",
+          enabled: true,
+          syncIntervalMinutes: 10,
+        },
+      ],
+    });
+    const manualId = board.addTodo("手动待办", null, "normal");
+    const importedId = "import:feed-1:abc";
+    const synced = (title: string, completed = false) => ({
+      updatedAt: new Date().toISOString(),
+      feeds: [
+        {
+          sourceId: "feed-1",
+          sourceName: "滴答清单待办",
+          error: null,
+          items: [
+            {
+              id: importedId,
+              title,
+              deadline: "18:00",
+              priority: "urgent" as const,
+              completed,
+            },
+          ],
+        },
+      ],
+    });
+
+    board.applyTodoSyncResult(synced("自动待办"));
+    expect(board.todos.map((todo) => todo.title).sort()).toEqual(["手动待办", "自动待办"]);
+    board.togglePin(importedId);
+    board.applyTodoSyncResult(synced("自动待办（已更新）", true));
+    expect(board.todos.find((todo) => todo.id === importedId)).toMatchObject({
+      title: "自动待办（已更新）",
+      pinned: true,
+      completed: true,
+    });
+    expect(board.todos.some((todo) => todo.id === manualId)).toBe(true);
+
+    // A failed feed keeps the last successful items.
+    board.applyTodoSyncResult({
+      updatedAt: new Date().toISOString(),
+      feeds: [
+        {
+          sourceId: "feed-1",
+          sourceName: "滴答清单待办",
+          error: "网络请求失败",
+          items: [],
+        },
+      ],
+    });
+    expect(board.todos.some((todo) => todo.id === importedId)).toBe(true);
+
+    // A successful empty feed removes only that feed's old imported items.
+    board.applyTodoSyncResult({
+      updatedAt: new Date().toISOString(),
+      feeds: [
+        {
+          sourceId: "feed-1",
+          sourceName: "滴答清单待办",
+          error: null,
+          items: [],
+        },
+      ],
+    });
+    expect(board.todos.some((todo) => todo.id === importedId)).toBe(false);
+    expect(board.todos.some((todo) => todo.id === manualId)).toBe(true);
+  });
 });

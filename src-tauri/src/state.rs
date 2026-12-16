@@ -24,8 +24,10 @@ pub struct Runtime {
     pub weather_cache: Mutex<Option<WeatherSnapshot>>,
     pub http_handle: Mutex<Option<tokio::task::AbortHandle>>,
     pub last_calendar_attempts: Mutex<HashMap<String, Instant>>,
+    pub last_todo_attempts: Mutex<HashMap<String, Instant>>,
     pub last_weather_attempt: Mutex<Option<Instant>>,
     pub sync_lock: tokio::sync::Mutex<()>,
+    pub todo_sync_lock: tokio::sync::Mutex<()>,
 }
 
 impl Runtime {
@@ -44,8 +46,10 @@ impl Runtime {
             weather_cache: Mutex::new(weather_cache),
             http_handle: Mutex::new(None),
             last_calendar_attempts: Mutex::new(HashMap::new()),
+            last_todo_attempts: Mutex::new(HashMap::new()),
             last_weather_attempt: Mutex::new(None),
             sync_lock: tokio::sync::Mutex::new(()),
+            todo_sync_lock: tokio::sync::Mutex::new(()),
         })
     }
 

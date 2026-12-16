@@ -8,6 +8,7 @@ pub mod mcp_bridge;
 pub mod protocol;
 pub mod scheduler;
 pub mod state;
+pub mod todo_sync;
 pub mod weather_service;
 pub mod window;
 
@@ -113,6 +114,7 @@ pub fn run() {
             commands::apply_display_settings,
     commands::sync_calendars,
     commands::sync_weather,
+    commands::sync_todo_feeds,
     commands::geocode_city,
     commands::set_focus_state
         ])
