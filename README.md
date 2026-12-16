@@ -105,6 +105,7 @@ pnpm tauri build      # 生成安装包（本机平台）
 - `provider: open-meteo` 使用 `https://api.open-meteo.com/v1/forecast`，默认城市北京。
 - **城市名自动获取经纬度**：在设置里修改城市名后，失焦、回车或点「查找城市」都会调用 [Open-Meteo 官方 Geocoding API](https://open-meteo.com/en/docs/geocoding-api) 自动填入经纬度；重名时（如「朝阳」）会列出候选地点供点选，无需自己填写坐标。该接口免 API Key；网络失败或无结果时会提示，仍可手动改经纬度和城市名。
 - 城市名与经纬度仍保存在 `AppConfig.weather` 中，保存后立即生效；如果城市名被改、但经纬度还是北京默认值，设置页会提示点击「查找城市」。
+- 保存天气设置后后端会立即触发一次天气刷新（无需等下一次周期），界面通过 `weather://updated` 更新。
 - `provider: custom` 可填写 Open-Meteo **兼容**接口地址（返回 `current.temperature_2m`、`current.weather_code`、`daily.temperature_2m_max/min`）；留空时回退 Open-Meteo。
 - 独立刷新周期 `refreshMinutes`（默认 60）；失败时读取本地缓存并显示“缓存”标记，无缓存时界面显示占位。
 - 没有实现 IP 网络定位或系统定位：Open-Meteo 天气接口只接受经纬度，IP 定位需要接第三方服务且受代理/VPN 影响，系统定位需要额外权限；当前采用无需权限、可复现的城市名解析。

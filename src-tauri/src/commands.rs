@@ -129,6 +129,16 @@ pub async fn save_config(
         }
     }
 
+    if previous.weather != config.weather {
+        let weather_app = app.clone();
+        let weather_runtime = Arc::clone(runtime.inner());
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = weather_service::refresh(&weather_app, &weather_runtime, true).await {
+                log::warn!("天气配置变更后刷新失败：{error}");
+            }
+        });
+    }
+
     if previous.hotkeys.toggle_focus != config.hotkeys.toggle_focus
         || previous.hotkeys.toggle_pin != config.hotkeys.toggle_pin
     {

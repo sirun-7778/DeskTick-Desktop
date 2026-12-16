@@ -82,7 +82,7 @@ impl Default for CalendarSource {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WeatherConfig {
     pub provider: WeatherProvider,
