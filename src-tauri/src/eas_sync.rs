@@ -858,11 +858,25 @@ pub async fn fetch_events(
 mod tests {
     use super::*;
 
-    fn local_dt(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
-        Local
-            .with_ymd_and_hms(year, month, day, hour, minute, 0)
+    fn eas_time(value: DateTime<Utc>) -> String {
+        value.format("%Y%m%dT%H%M%SZ").to_string()
+    }
+
+    fn local_day_window(
+        moment: DateTime<Utc>,
+    ) -> (DateTime<Local>, DateTime<Local>, DateTime<Local>) {
+        let now = moment.with_timezone(&Local);
+        let date = now.date_naive();
+        let start = Local
+            .from_local_datetime(&date.and_hms_opt(0, 0, 0).expect("midnight"))
             .earliest()
-            .expect("valid local datetime")
+            .expect("local midnight");
+        let next = date.succ_opt().expect("next date");
+        let end = Local
+            .from_local_datetime(&next.and_hms_opt(0, 0, 0).expect("midnight"))
+            .earliest()
+            .expect("next local midnight");
+        (start, end, now)
     }
 
     fn sample_event(start: &str, end: &str, recurrence: Option<EasRecurrence>) -> EasEvent {
@@ -894,11 +908,14 @@ mod tests {
 
     #[test]
     fn consecutive_eas_times_land_today() {
-        let events = vec![sample_event("20261216T063000Z", "20261216T073000Z", None)];
+        let target = Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap();
+        let events = vec![sample_event(
+            &eas_time(target),
+            &eas_time(target + chrono::Duration::hours(1)),
+            None,
+        )];
         let ics = events_to_ics(&events);
-        let now = local_dt(2026, 12, 16, 12, 0);
-        let start = local_dt(2026, 12, 16, 0, 0);
-        let end = local_dt(2026, 12, 17, 0, 0);
+        let (start, end, now) = local_day_window(target);
         let items = parse_ics_between(&ics, "eas", "企业微信", start, end, now).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "每周例会");
@@ -913,17 +930,17 @@ mod tests {
             day_of_week: Some(8), // Wednesday
             ..Default::default()
         };
-        // Master starts on 2026-12-02 (Wednesday); target day is 2026-12-16.
+        // Master starts on Wednesday 2026-12-02 12:00 UTC; target is two weeks later.
+        let start_utc = Utc.with_ymd_and_hms(2026, 12, 2, 12, 0, 0).unwrap();
+        let target = Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap();
         let events = vec![sample_event(
-            "20261202T010000Z",
-            "20261202T020000Z",
+            &eas_time(start_utc),
+            &eas_time(start_utc + chrono::Duration::hours(1)),
             Some(recurrence),
         )];
         let ics = events_to_ics(&events);
         assert!(ics.contains("RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261231T000000Z"));
-        let now = local_dt(2026, 12, 16, 12, 0);
-        let start = local_dt(2026, 12, 16, 0, 0);
-        let end = local_dt(2026, 12, 17, 0, 0);
+        let (start, end, now) = local_day_window(target);
         let items = parse_ics_between(&ics, "eas", "企业微信", start, end, now).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "每周例会");
@@ -931,14 +948,18 @@ mod tests {
 
     #[test]
     fn converts_eas_all_day_event_to_local_date() {
-        let mut event = sample_event("20261215T160000Z", "20261216T160000Z", None);
+        let target = Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap();
+        let local_date = target.with_timezone(&Local).date_naive();
+        let mut event = sample_event(
+            &eas_time(target),
+            &eas_time(target + chrono::Duration::hours(24)),
+            None,
+        );
         event.all_day = true;
         event.subject = "全天休假".into();
         let ics = events_to_ics(&[event]);
-        assert!(ics.contains("DTSTART;VALUE=DATE:20261216"));
-        let now = local_dt(2026, 12, 16, 12, 0);
-        let start = local_dt(2026, 12, 16, 0, 0);
-        let end = local_dt(2026, 12, 17, 0, 0);
+        assert!(ics.contains(&format!("DTSTART;VALUE=DATE:{}", local_date.format("%Y%m%d"))));
+        let (start, end, now) = local_day_window(target);
         let items = parse_ics_between(&ics, "eas", "企业微信", start, end, now).unwrap();
         assert_eq!(items.len(), 1);
         assert!(items[0].is_all_day);

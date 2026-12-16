@@ -303,7 +303,7 @@ pub async fn sync_all(app: &AppHandle, runtime: &Arc<Runtime>) -> Result<TodoSyn
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use chrono::{TimeZone, Utc};
 
     fn now() -> DateTime<Local> {
         Local
@@ -314,17 +314,26 @@ mod tests {
 
     #[test]
     fn parses_vtodo_fields_and_deadline() {
-        let ics = concat!(
-            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n",
-            "BEGIN:VTODO\r\nUID:task-1\r\nSUMMARY:交材料\r\n",
-            "DUE;TZID=Asia/Shanghai:20261216T180000\r\n",
-            "PRIORITY:1\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\n",
-            "BEGIN:VTODO\r\nUID:task-2\r\nSUMMARY:已完成\r\n",
-            "DUE;VALUE=DATE:20261218\r\nSTATUS:COMPLETED\r\nEND:VTODO\r\n",
-            "BEGIN:VTODO\r\nUID:task-3\r\nSUMMARY:已取消\r\nSTATUS:CANCELLED\r\nEND:VTODO\r\n",
-            "END:VCALENDAR\r\n"
+        let local_due = Local
+            .with_ymd_and_hms(2026, 12, 16, 18, 0, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            .format("%Y%m%dT%H%M%SZ");
+        let ics = format!(
+            concat!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n",
+                "BEGIN:VTODO\r\nUID:task-1\r\nSUMMARY:交材料\r\n",
+                "DUE:{}\r\n",
+                "PRIORITY:1\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\n",
+                "BEGIN:VTODO\r\nUID:task-2\r\nSUMMARY:已完成\r\n",
+                "DUE;VALUE=DATE:20261218\r\nSTATUS:COMPLETED\r\nEND:VTODO\r\n",
+                "BEGIN:VTODO\r\nUID:task-3\r\nSUMMARY:已取消\r\nSTATUS:CANCELLED\r\nEND:VTODO\r\n",
+                "END:VCALENDAR\r\n"
+            ),
+            local_due
         );
-        let items = parse_feed_tasks(ics, "feed-1", now()).unwrap();
+        let items = parse_feed_tasks(&ics, "feed-1", now()).unwrap();
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].title, "交材料");
         assert_eq!(items[0].deadline.as_deref(), Some("18:00"));
@@ -337,13 +346,23 @@ mod tests {
 
     #[test]
     fn parses_dida_style_vevent_tasks() {
-        let ics = concat!(
-            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n",
-            "BEGIN:VEVENT\r\nUID:20261218T100000-abc\r\nSUMMARY:预约采购, 带逗号\\n第二行\r\n",
-            "DTSTART:20261218T100000Z\r\nDTEND:20261218T110000Z\r\nEND:VEVENT\r\n",
-            "END:VCALENDAR\r\n"
+        let start = Local
+            .with_ymd_and_hms(2026, 12, 18, 10, 0, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc);
+        let end = start + chrono::Duration::hours(1);
+        let ics = format!(
+            concat!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n",
+                "BEGIN:VEVENT\r\nUID:20261218T100000-abc\r\nSUMMARY:预约采购, 带逗号\\n第二行\r\n",
+                "DTSTART:{}\r\nDTEND:{}\r\nEND:VEVENT\r\n",
+                "END:VCALENDAR\r\n"
+            ),
+            start.format("%Y%m%dT%H%M%SZ"),
+            end.format("%Y%m%dT%H%M%SZ")
         );
-        let items = parse_feed_tasks(ics, "feed-dida", now()).unwrap();
+        let items = parse_feed_tasks(&ics, "feed-dida", now()).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "预约采购, 带逗号\n第二行");
         assert_eq!(items[0].deadline.as_deref(), Some("2026-12-18"));
