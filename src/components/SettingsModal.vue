@@ -518,8 +518,25 @@ onUnmounted(() => {
               </button>
             </div>
             <div class="source-summary">{{ sourceSummary(source) }}</div>
+            <label class="field source-color-field">
+              <span class="field-label">日历来源色标</span>
+              <select
+                v-model="source.sourceKey"
+                class="field-input"
+                data-testid="settings-source-key"
+              >
+                <option value="wecom">企微 · 蓝</option>
+                <option value="feishu">飞书 · 绿</option>
+                <option value="dingtalk">钉钉 · 橙</option>
+                <option value="dida">滴答清单 · 青</option>
+                <option value="personal">个人 / 课表 · 紫</option>
+              </select>
+              <span class="field-hint">
+                控制主界面上方来源筛选胶囊的圆点颜色与日程来源色条；修改后点底部「保存」生效。
+              </span>
+            </label>
             <div v-if="editingId === source.id" class="source-edit">
-              <div class="grid-3">
+              <div class="grid-2">
                 <label class="field">
                   <span class="field-label">显示名称</span>
                   <input
@@ -538,16 +555,6 @@ onUnmounted(() => {
                     min="1"
                     max="1440"
                   />
-                </label>
-                <label class="field">
-                  <span class="field-label">来源筛选色标</span>
-                  <select v-model="source.sourceKey" class="field-input">
-                    <option value="wecom">企微 · 蓝</option>
-                    <option value="feishu">飞书 · 绿</option>
-                    <option value="dingtalk">钉钉 · 橙</option>
-                    <option value="dida">滴答清单 · 青</option>
-                    <option value="personal">个人 / 课表 · 紫</option>
-                  </select>
                 </label>
               </div>
               <label class="field">
@@ -1031,6 +1038,11 @@ onUnmounted(() => {
   font-size: 10.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.source-color-field {
+  max-width: 440px;
+  margin-top: 2px;
 }
 
 .source-edit {

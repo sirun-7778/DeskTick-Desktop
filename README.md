@@ -76,6 +76,7 @@ pnpm tauri build      # 生成安装包（本机平台；仅在你明确要打�
 - 支持 `DTSTART` / `DTEND` / `DURATION`、`VALUE=DATE`、`TZID`、UTC 时间、`RRULE` 的 `FREQ`(DAILY/WEEKLY/MONTHLY/YEARLY)、`INTERVAL`、`COUNT`、`UNTIL`、`BYDAY`（含 MONTHLY/YEARLY 的序号写法如 `1MO`、`-1FR`）、`BYMONTHDAY`、`BYMONTH`，以及 `EXDATE`。不支持 `RECURRENCE-ID` 覆盖、`BYSETPOS`、`BYWEEKNO` 等高级 RRULE。
 - 缓存按源保存：某个源失败时保留它上一次成功的日程并显示错误提示；其余源继续更新。连接失败时设置页会直接显示原因。
 - 设置中可为每个日历源选择来源色标（企微 / 飞书 / 钉钉 / 滴答清单 / 个人课表），对应中栏筛选胶囊；旧配置会按名称/地址自动推断。
+- 「日历来源色标」下拉现在**直接显示在每条日历源下方**，不需要先点「编辑」；点「编辑」只展开名称、同步周期、地址与账号密码。修改色标后点底部「保存」即可立即应用到主界面的筛选圆点与日程来源色条。
 - 滴答清单的订阅来源固定归入「滴答清单」筛选；旧版本把滴答来源记为 personal 的配置会按名称自动迁移为滴答色标。
 - 需要用户先在自己已登录的日历应用里生成专用密码/订阅链接，然后填进 DeskTick；DeskTick 不保存用户的平台主密码。
 

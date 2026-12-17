@@ -126,4 +126,47 @@ describe("SettingsModal", () => {
     expect(board.config.calendars[0].url).toBe("https://wecom.work");
     wrapper.unmount();
   });
+
+  it("shows the calendar source colour selector without opening edit, and saves it", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const board = useBoardStore();
+    board.setConfig({
+      ...board.config,
+      calendars: [
+        {
+          id: "wecom",
+          name: "企业微信日程",
+          type: "exchange",
+          url: "https://wecom.work",
+          username: "user@example.wecom.work",
+          password: "secret",
+          sourceKey: "wecom",
+          enabled: true,
+          syncIntervalMinutes: 10,
+        },
+      ],
+    });
+    const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    const colorSelect = wrapper.find('[data-testid="settings-source-key"]');
+    expect(colorSelect.exists()).toBe(true);
+    expect(colorSelect.findAll("option").map((option) => option.attributes("value"))).toEqual([
+      "wecom",
+      "feishu",
+      "dingtalk",
+      "dida",
+      "personal",
+    ]);
+
+    await colorSelect.setValue("dida");
+    await wrapper.find('[data-testid="settings-save"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find(".notice.error").exists()).toBe(false);
+    expect(wrapper.emitted("close")).toHaveLength(1);
+    expect(board.config.calendars[0].sourceKey).toBe("dida");
+    wrapper.unmount();
+  });
 });
