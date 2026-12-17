@@ -2,6 +2,7 @@
 
 export type Mode = "work" | "student";
 export type SceneMode = Mode;
+export type SkinId = "eink" | "braun" | "cyber";
 export type SourceKey = "wecom" | "feishu" | "dingtalk" | "personal";
 export type WeatherKey = "sunny" | "rainy" | "snowy" | "cloudy" | "storm";
 export type CalendarSourceType = "ics" | "caldav" | "exchange";
@@ -38,6 +39,8 @@ export interface GeocodeResult {
 export interface AppConfig {
   version: string;
   mode: Mode;
+  /** 三套 UI 皮肤：纸感墨水 / 博朗工业 / 赛博霓虹。 */
+  skin: SkinId;
   targetMonitorIndex: number | null;
   alwaysOnTop: boolean;
   weather: WeatherConfig;

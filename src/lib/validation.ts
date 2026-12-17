@@ -1,5 +1,6 @@
 import type { AppConfig } from "@/types/protocol";
 import { isSourceKey } from "./schedule";
+import { isSkinId } from "./skin";
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -21,6 +22,7 @@ export function validateConfig(cfg: AppConfig): string[] {
   if (!["work", "student"].includes(cfg.mode)) {
     errors.push("场景模式无效");
   }
+  if (!isSkinId(cfg.skin)) errors.push("界面皮肤无效");
   if (!cfg.weather.cityName.trim()) errors.push("城市名称不能为空");
   if (!Number.isFinite(cfg.weather.latitude) || cfg.weather.latitude < -90 || cfg.weather.latitude > 90) {
     errors.push("纬度需在 -90~90 之间");

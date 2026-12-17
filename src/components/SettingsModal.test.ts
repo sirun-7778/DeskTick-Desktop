@@ -16,9 +16,15 @@ describe("SettingsModal", () => {
     const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
     await flushPromises();
 
-    const modeSelect = wrapper.find("select");
+    const modeSelect = wrapper.find('[data-testid="settings-mode"]');
     const values = modeSelect.findAll("option").map((option) => option.attributes("value"));
     expect(values).toEqual(["work", "student"]);
+    const skinSelect = wrapper.find('[data-testid="settings-skin"]');
+    expect(skinSelect.findAll("option").map((option) => option.attributes("value"))).toEqual([
+      "eink",
+      "braun",
+      "cyber",
+    ]);
     const text = wrapper.text();
     expect(text).not.toContain("Agent");
     expect(text).not.toContain("待办自动同步");
@@ -26,6 +32,22 @@ describe("SettingsModal", () => {
     expect(text).not.toContain("夜间休眠");
     expect(text).not.toContain("目标倒计时");
     expect(text).not.toContain("本地 HTTP 端口");
+    wrapper.unmount();
+  });
+
+  it("saves the selected UI skin", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const board = useBoardStore();
+    const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    await wrapper.find('[data-testid="settings-skin"]').setValue("cyber");
+    await wrapper.find('[data-testid="settings-save"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find(".notice.error").exists()).toBe(false);
+    expect(board.config.skin).toBe("cyber");
     wrapper.unmount();
   });
 

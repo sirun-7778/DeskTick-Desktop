@@ -355,15 +355,24 @@ onUnmounted(() => {
         </div>
 
         <section class="section">
-          <h3>场景模式</h3>
+          <h3>场景与界面皮肤</h3>
           <div class="grid-2">
             <label class="field">
               <span class="field-label">默认场景</span>
-              <select v-model="draft.mode" class="field-input">
+              <select v-model="draft.mode" class="field-input" data-testid="settings-mode">
                 <option value="work">办公模式（work）</option>
                 <option value="student">学习模式（student）</option>
               </select>
-              <span class="field-hint">主界面左上角可以随时切换；这里设置的是启动默认值。</span>
+              <span class="field-hint">主界面点击左上角模式胶囊也可以切换；这里设置默认值。</span>
+            </label>
+            <label class="field">
+              <span class="field-label">界面皮肤</span>
+              <select v-model="draft.skin" class="field-input" data-testid="settings-skin">
+                <option value="eink">1. 纸感墨水护眼（E-Ink）</option>
+                <option value="braun">2. 博朗工业极简（Braun）</option>
+                <option value="cyber">3. 赛博霓虹玻璃（Cyber）</option>
+              </select>
+              <span class="field-hint">三套界面来自同一个 1280×480 布局，保存后立即换肤。</span>
             </label>
           </div>
         </section>

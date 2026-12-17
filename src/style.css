@@ -199,16 +199,55 @@ textarea:focus-visible,
   height: 480px;
   min-width: 1280px;
   min-height: 480px;
-  background: linear-gradient(145deg, #0e1118 0%, #090b10 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 22px;
   overflow: hidden;
   display: grid;
   grid-template-columns: 320px 480px 480px;
   position: relative;
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8);
-  color: #f1f5f9;
+  transition: background 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
   font-family: var(--font-sans);
+}
+
+/* 皮肤 1：纸感墨水护眼 (E-Ink) */
+.theme-eink {
+  background: #eae6df;
+  color: #1c1c1a;
+  border: 2px solid #2b2a27;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+}
+
+.theme-eink .custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(28, 28, 26, 0.2);
+  border-radius: 999px;
+}
+
+/* 皮肤 2：博朗工业极简 (Braun) */
+.theme-braun {
+  background: #141517;
+  color: #f4f4f5;
+  border: 1px solid #2e3036;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.theme-braun .custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 90, 31, 0.38);
+  border-radius: 999px;
+}
+
+/* 皮肤 3：赛博霓虹玻璃 (Cyber) */
+.theme-cyber {
+  background: linear-gradient(135deg, #070514 0%, #0d0924 52%, #081326 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.9),
+    0 0 36px rgba(34, 211, 238, 0.14),
+    0 0 60px rgba(217, 70, 239, 0.08);
+}
+
+.theme-cyber .custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.35);
+  border-radius: 999px;
 }
 
 .tabular-nums {

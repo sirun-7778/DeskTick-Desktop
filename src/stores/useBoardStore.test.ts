@@ -13,6 +13,7 @@ describe("useBoardStore", () => {
     const snapshot = await board.init();
     expect(snapshot).not.toBeNull();
     expect(board.config.mode).toBe("work");
+    expect(board.config.skin).toBe("eink");
     expect(board.schedule.items.length).toBeGreaterThan(0);
     expect(board.schedule.items[0].sourceKey).toBeTruthy();
     expect(board.weather?.hourlyTemperature?.length).toBe(5);

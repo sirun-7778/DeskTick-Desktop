@@ -17,6 +17,7 @@ import type {
 } from "@/types/protocol";
 import { defaultConfig } from "./defaults";
 import { normalizeSourceKey } from "./schedule";
+import { isSkinId } from "./skin";
 import { validateConfig } from "./validation";
 
 /**
@@ -58,6 +59,7 @@ function mergeConfig(base: AppConfig, saved: Partial<AppConfig>): AppConfig {
   return {
     version: typeof saved.version === "string" && saved.version ? saved.version : base.version,
     mode,
+    skin: isSkinId(saved.skin) ? saved.skin : base.skin,
     targetMonitorIndex:
       typeof saved.targetMonitorIndex === "number" ? saved.targetMonitorIndex : null,
     alwaysOnTop: Boolean(saved.alwaysOnTop),

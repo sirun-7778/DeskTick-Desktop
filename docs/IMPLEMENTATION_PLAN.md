@@ -44,6 +44,8 @@
 
 | D28 | 用户提供新的 1280×480 三栏方案 + 参考 UI HTML，要求完整复用 UI 并相应改造设置页 | 主界面按参考 HTML 复刻为 `App.vue` 单画布三栏（320/480/480）：左栏时钟 + Work/Student 切换 + 五态动态 SVG 天气 + 贝塞尔 ±2h 温度曲线 + AQI；中栏所有日程（今天起 30 天）按日期分组 + 企微/飞书/钉钉/个人课表筛选；右栏今日执行视角（进行中进度/剩余分钟、已结束弱化、即将开始倒计时、统计徽章）。引入 Tailwind CSS 4 与 `@fontsource` 本机 Inter/JetBrains Mono。页头小设置按钮打开重做的设置（仅场景模式/天气/日历源与色标/窗口多屏）。彻底移除 `todo_sync.rs`、本地 HTTP/MCP/协议模块、聚焦/宠物/主题布局/快捷键/夜间休眠等；`Config` 精简为 version/mode/targetMonitorIndex/alwaysOnTop/weather/calendars，模式 `work`/`student`（旧 `study`/`agent` 自动迁移）；后端仅保留 `work`/`student`。天气服务扩展 `hourlyTemperature`（5 点）与 `airQuality`（Open-Meteo US AQI）；日程范围扩至 30 天并返回 `sourceKey`。Tauri 窗口改为无边框，保留托盘与多屏/置顶。前端 6 个测试文件 22 用例、Rust 32 用例通过；本地实机验证真实企业微信日程/天气数据与浏览器预览截图；用户要求先不打包 |
 
+| D29 | 用户提供 `desktick_3_ui.html`：三套 1280×480 风格（纸感墨水 E-Ink / 博朗工业 Braun / 赛博霓虹 Cyber），要求导入并在设置增加选择器 | 新增 `SkinId`（eink/braun/cyber，默认 eink）与 `AppConfig.skin`；`src/lib/skin.ts` 收录三套主题的 Tailwind 类名、色板、来源色和强调色。主界面按三套皮肤重构：模式胶囊可点击切换、设置齿轮、天气卡片/天气 SVG/温度曲线/列表/进度条/徽章全部随 `skin` 换肤；每套皮肤提供独立滚动条颜色与浅/深底色。设置「场景与界面皮肤」新增皮肤选择器，保存后立即生效并持久化。旧配置无 `skin` 自动用 E-Ink；日历来源色标继续自动推断。前端 6 个测试文件 23 用例、Rust 33 用例通过；已实机逐一切换三套皮肤并恢复默认 E-Ink |
+
 ### 环境检查结果
 
 - Node.js v24.19.0，pnpm 11.22.0

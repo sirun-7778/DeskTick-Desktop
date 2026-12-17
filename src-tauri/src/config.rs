@@ -12,6 +12,15 @@ pub enum SceneMode {
     Student,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SkinId {
+    #[default]
+    Eink,
+    Braun,
+    Cyber,
+}
+
 /// Which pill/source colour an item belongs to in the dashboard UI.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -94,6 +103,7 @@ pub struct AppConfig {
     pub version: String,
     /// Kept for the live UI mode switch (work / student).
     pub mode: SceneMode,
+    pub skin: SkinId,
     pub target_monitor_index: Option<usize>,
     pub always_on_top: bool,
     pub weather: WeatherConfig,
@@ -105,6 +115,7 @@ impl Default for AppConfig {
         Self {
             version: env!("CARGO_PKG_VERSION").into(),
             mode: SceneMode::Work,
+            skin: SkinId::Eink,
             target_monitor_index: None,
             always_on_top: false,
             weather: WeatherConfig::default(),
@@ -287,6 +298,7 @@ mod tests {
         assert!(validate_config(&config).is_empty());
         let json = serde_json::to_value(&config).unwrap();
         assert_eq!(json["mode"], "work");
+        assert_eq!(json["skin"], "eink");
         assert!(json.get("weather").and_then(|weather| weather.get("cityName")).is_some());
         assert!(json.get("targetMonitorIndex").is_some());
     }
@@ -297,6 +309,7 @@ mod tests {
         assert_eq!(config.mode, SceneMode::Student);
         assert_eq!(config.weather.city_name, "北京");
         assert!(config.calendars.is_empty());
+        assert_eq!(config.skin, SkinId::Eink);
     }
 
     #[test]
@@ -355,6 +368,14 @@ mod tests {
         let agent: AppConfig = parse_config_text(r#"{"mode":"agent","weather":{"cityName":"威海"}}"#).unwrap();
         assert_eq!(agent.mode, SceneMode::Work);
         assert_eq!(agent.weather.city_name, "威海");
+    }
+
+    #[test]
+    fn loads_three_ui_skins() {
+        let cyber: AppConfig = parse_config_text(r#"{"skin":"cyber"}"#).unwrap();
+        assert_eq!(cyber.skin, SkinId::Cyber);
+        let braun: AppConfig = parse_config_text(r#"{"mode":"work","skin":"braun"}"#).unwrap();
+        assert_eq!(braun.skin, SkinId::Braun);
     }
 
     #[test]

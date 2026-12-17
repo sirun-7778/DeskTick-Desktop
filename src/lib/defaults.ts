@@ -4,6 +4,7 @@ export function defaultConfig(): AppConfig {
   return {
     version: "0.1.1",
     mode: "work",
+    skin: "eink",
     targetMonitorIndex: null,
     alwaysOnTop: false,
     weather: {
