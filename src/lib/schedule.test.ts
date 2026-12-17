@@ -55,6 +55,7 @@ describe("schedule helpers", () => {
     expect(sourceKeyFromName("企业微信日程")).toBe("wecom");
     expect(sourceKeyFromName("飞书日历")).toBe("feishu");
     expect(sourceKeyFromName("钉钉日历")).toBe("dingtalk");
+    expect(sourceKeyFromName("滴答清单")).toBe("dida");
     expect(sourceKeyFromName("个人课表")).toBe("personal");
   });
 
@@ -64,12 +65,14 @@ describe("schedule helpers", () => {
       "wecom",
       "feishu",
       "dingtalk",
+      "dida",
     ]);
     expect(filterOptionsForMode("student").map((option) => option.key)).toEqual([
       "all",
       "wecom",
       "feishu",
       "dingtalk",
+      "dida",
       "personal",
     ]);
   });

@@ -28,6 +28,7 @@ pub enum SourceKey {
     Wecom,
     Feishu,
     Dingtalk,
+    Dida,
     #[default]
     Personal,
 }
@@ -191,6 +192,8 @@ fn infer_source_key(source: &CalendarSource) -> SourceKey {
         SourceKey::Feishu
     } else if text.contains("dingtalk") || text.contains("钉钉") {
         SourceKey::Dingtalk
+    } else if text.contains("滴答") || text.contains("dida") || text.contains("ticktick") {
+        SourceKey::Dida
     } else {
         SourceKey::Personal
     }
@@ -403,6 +406,7 @@ mod tests {
         let sources = [
             ("飞书日历", SourceKey::Feishu),
             ("钉钉日历", SourceKey::Dingtalk),
+            ("滴答清单", SourceKey::Dida),
             ("企业微信日程", SourceKey::Wecom),
             ("个人课表", SourceKey::Personal),
         ];

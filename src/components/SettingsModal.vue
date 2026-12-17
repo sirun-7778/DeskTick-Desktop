@@ -545,6 +545,7 @@ onUnmounted(() => {
                     <option value="wecom">企微 · 蓝</option>
                     <option value="feishu">飞书 · 绿</option>
                     <option value="dingtalk">钉钉 · 橙</option>
+                    <option value="dida">滴答清单 · 青</option>
                     <option value="personal">个人 / 课表 · 紫</option>
                   </select>
                 </label>

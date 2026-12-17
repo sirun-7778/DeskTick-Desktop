@@ -13,6 +13,7 @@ export const SOURCE_META: Record<
   wecom: { label: "企微", color: "#3B82F6", bg: "rgba(59,130,246,0.16)", text: "#60A5FA" },
   feishu: { label: "飞书", color: "#10B981", bg: "rgba(16,185,129,0.16)", text: "#34D399" },
   dingtalk: { label: "钉钉", color: "#F59E0B", bg: "rgba(245,158,11,0.16)", text: "#FBBF24" },
+  dida: { label: "滴答清单", color: "#22C7B8", bg: "rgba(34,199,184,0.16)", text: "#5EEAD4" },
   personal: { label: "个人/课表", color: "#A855F7", bg: "rgba(168,85,247,0.16)", text: "#C084FC" },
 };
 
@@ -21,6 +22,7 @@ export const FILTER_OPTIONS: Array<{ key: SourceKey | "all"; label: string; dot?
   { key: "wecom", label: "企微", dot: SOURCE_META.wecom.color },
   { key: "feishu", label: "飞书", dot: SOURCE_META.feishu.color },
   { key: "dingtalk", label: "钉钉", dot: SOURCE_META.dingtalk.color },
+  { key: "dida", label: "滴答清单", dot: SOURCE_META.dida.color },
   { key: "personal", label: "个人/课表", dot: SOURCE_META.personal.color },
 ];
 
@@ -29,7 +31,7 @@ export function filterOptionsForMode(mode: Mode) {
   return FILTER_OPTIONS.filter((option) => option.key !== "personal" || mode === "student");
 }
 
-const SOURCE_KEYS: SourceKey[] = ["wecom", "feishu", "dingtalk", "personal"];
+const SOURCE_KEYS: SourceKey[] = ["wecom", "feishu", "dingtalk", "dida", "personal"];
 const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
 
 export function isSourceKey(value: unknown): value is SourceKey {
@@ -44,6 +46,7 @@ export function sourceKeyFromName(name: string): SourceKey {
   }
   if (text.includes("飞书") || text.includes("feishu") || text.includes("lark")) return "feishu";
   if (text.includes("钉钉") || text.includes("dingtalk")) return "dingtalk";
+  if (text.includes("滴答") || text.includes("dida") || text.includes("ticktick")) return "dida";
   return "personal";
 }
 

@@ -87,7 +87,7 @@ const providers: ProviderOption[] = [
     accent: "#4a7cff",
     summary: "粘贴滴答清单生成的订阅链接",
     kind: "ics",
-    sourceKey: "personal",
+    sourceKey: "dida",
     defaultName: "滴答清单",
     urlLabel: "订阅链接",
     urlPlaceholder: "https://...",

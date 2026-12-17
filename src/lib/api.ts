@@ -16,7 +16,7 @@ import type {
   WeatherSnapshot,
 } from "@/types/protocol";
 import { defaultConfig } from "./defaults";
-import { normalizeSourceKey } from "./schedule";
+import { normalizeSourceKey, sourceKeyFromName } from "./schedule";
 import { isSkinId } from "./skin";
 import { validateConfig } from "./validation";
 
@@ -35,7 +35,11 @@ function normalizeSavedSource(raw: unknown, index: number): CalendarSource {
     source.type === "caldav" || source.type === "exchange" ? source.type : "ics";
   const url = typeof source.url === "string" ? source.url : "";
   const name = typeof source.name === "string" && source.name ? source.name : `日历 ${index + 1}`;
-  const sourceKey: SourceKey = normalizeSourceKey(source.sourceKey, `${name} ${url}`);
+  let sourceKey: SourceKey = normalizeSourceKey(source.sourceKey, `${name} ${url}`);
+  // 旧版本把滴答订阅归到 personal；按名称迁移为独立的滴答筛选。
+  if (sourceKey === "personal" && sourceKeyFromName(`${name} ${url}`) === "dida") {
+    sourceKey = "dida";
+  }
   return {
     id: typeof source.id === "string" && source.id ? source.id : `calendar-${index + 1}`,
     name,
@@ -129,6 +133,7 @@ function mockSchedule(): ScheduleItem[] {
     add("mock-review", "Q4 商业化看板需求评审", "飞书视频会议", offset(60), offset(120), "feishu", "飞书日历"),
     add("mock-design", "DeskTick 桌面副屏视觉定稿会", "设计部 · 玻璃房", offset(150), offset(210), "feishu", "飞书日历"),
     add("mock-vendor", "供应商接口联调与验收", "钉钉会议", offset(270), offset(315), "dingtalk", "钉钉日历"),
+    add("mock-dida", "整理本周阅读笔记", "滴答清单", atDay(2, 9, 0), atDay(2, 9, 30), "dida", "滴答清单"),
     add("mock-gym", "健身房有氧训练", "世纪大道店", offset(420), offset(480), "personal", "个人日历"),
     add("mock-tomorrow-1", "客户年度复盘方案预演", "会议室 301", atDay(1, 10, 0), atDay(1, 11, 0), "wecom", "企业微信"),
     add("mock-tomorrow-2", "前端性能优化专项分享", "线上直播间", atDay(1, 14, 30), atDay(1, 15, 30), "feishu", "飞书日历"),

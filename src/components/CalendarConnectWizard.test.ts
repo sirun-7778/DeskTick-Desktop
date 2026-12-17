@@ -47,7 +47,7 @@ describe("CalendarConnectWizard", () => {
     expect(source.url).toBe("https://feed.example.com/dida.ics");
     expect(source.username).toBeNull();
     expect(source.password).toBeNull();
-    expect(source.sourceKey).toBe("personal");
+    expect(source.sourceKey).toBe("dida");
   });
 
   it("connects WeCom as an Exchange account with username and password", async () => {

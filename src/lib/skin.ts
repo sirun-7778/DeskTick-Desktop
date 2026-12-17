@@ -53,6 +53,7 @@ export const SKINS: Record<SkinId, SkinDefinition> = {
       wecom: "#3B6E8C",
       feishu: "#4A7058",
       dingtalk: "#B45309",
+      dida: "#2A8C82",
       personal: "#6B4C7A",
     },
     ui: {
@@ -93,6 +94,7 @@ export const SKINS: Record<SkinId, SkinDefinition> = {
       wecom: "#60A5FA",
       feishu: "#34D399",
       dingtalk: "#FF5A1F",
+      dida: "#22D3EE",
       personal: "#A1A1AA",
     },
     ui: {
@@ -133,6 +135,7 @@ export const SKINS: Record<SkinId, SkinDefinition> = {
       wecom: "#38BDF8",
       feishu: "#34D399",
       dingtalk: "#FBBF24",
+      dida: "#A78BFA",
       personal: "#E879F9",
     },
     ui: {
