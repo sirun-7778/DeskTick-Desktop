@@ -52,6 +52,8 @@
 
 | D32 | 用户反馈设置里找不到「日历来源色标」下拉菜单，怀疑部分设置没有生效 | 原因是该 `source.sourceKey` 下拉此前放在 `v-if="editingId === source.id"` 的编辑面板里，必须先点「编辑」才出现，并非保存链路失效。现将其移到每条日历源卡片摘要下方，始终可见（`data-testid=settings-source-key`），编辑面板只保留名称/周期/地址/账号密码；新增 SettingsModal 回归测试验证无需点编辑即可看到并按五个来源保存。核对设置保存链：场景、皮肤、天气、日历 URL/账号/启用/周期/来源色标、窗口多屏均由同一 save_config 提交；皮肤、模式、天气与来源色标生效路径均有测试或实机验证。前端 25 用例、Rust 33 用例通过 |
 
+| D33 | 用户反馈无边框窗口完全固定、无法用鼠标拖动 | 原因是 `decorations:false` 后 Tauri 拖动区域依赖 `data-tauri-drag-region`，但允许 `startDragging` 的权限没有配置，且若干属性落在不含实际点击目标的容器上。已给 capability 增加 `core:window:allow-start-dragging`；在 `<main>` 上用 `@mousedown="startWindowDrag"` 调 `getCurrentWindow().startDragging()`，从非交互、非 `.custom-scroll` 区域按下即可拖动；按钮/输入框/滚动列表会跳过。品牌文字、时钟区、中/右栏标题加 `cursor-grab` 与提示，滚动列表内保持滚动。窗口配置仍 `resizable:true`。前端 25 用例、Rust 33 用例通过；未打包 |
+
 ### 环境检查结果
 
 - Node.js v24.19.0，pnpm 11.22.0

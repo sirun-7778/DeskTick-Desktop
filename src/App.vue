@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import SettingsModal from "@/components/SettingsModal.vue";
 import { useBoardStore } from "@/stores/useBoardStore";
 import type {
@@ -11,7 +12,7 @@ import type {
   SourceKey,
   WeatherSnapshot,
 } from "@/types/protocol";
-import { EVENTS, onEvent } from "@/lib/api";
+import { EVENTS, isDesktop, onEvent } from "@/lib/api";
 import {
   SOURCE_META,
   buildScheduleEntries,
@@ -127,6 +128,25 @@ function toggleMode(): void {
   void switchMode(mode.value === "work" ? "student" : "work");
 }
 
+/** 无边框窗口的拖动：从非交互、非滚动区域按下鼠标即可移动窗口。 */
+function startWindowDrag(event: MouseEvent): void {
+  if (!isDesktop || event.button !== 0) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (
+    target?.closest(
+      "button, a, input, select, textarea, [role='button'], .custom-scroll, [data-no-drag]",
+    )
+  ) {
+    return;
+  }
+  event.preventDefault();
+  void getCurrentWindow()
+    .startDragging()
+    .catch((error: unknown) => {
+      actionError.value = `窗口拖动失败：${error instanceof Error ? error.message : String(error)}`;
+    });
+}
+
 watch(mode, (nextMode) => {
   if (nextMode === "work" && sourceFilter.value === "personal") {
     sourceFilter.value = "all";
@@ -180,14 +200,14 @@ onUnmounted(() => {
   <div class="desktick-viewport-wrap" data-theme="obsidian" :style="rootStyle">
     <div ref="viewport" class="desktick-viewport">
       <div class="desktick-scaler" :style="scalerStyle">
-        <main class="desktick-frame select-none" :class="`theme-${skin}`" data-tauri-drag-region>
+        <main class="desktick-frame select-none" :class="`theme-${skin}`" @mousedown="startWindowDrag">
           <!-- 左栏：实时时间 + 天气动画 + ±2h 曲线 -->
-          <section class="flex flex-col justify-between p-5 border-r" :class="ui.divider" data-tauri-drag-region>
+          <section class="flex flex-col justify-between p-5 border-r" :class="ui.divider">
             <div class="flex flex-col gap-3">
-              <div class="flex items-center justify-between" data-tauri-drag-region>
+              <div class="flex items-center justify-between cursor-grab active:cursor-grabbing">
                 <div class="flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full" :class="ui.brandDot"></span>
-                  <span class="text-xs font-bold tracking-widest uppercase" :class="ui.textMuted" data-tauri-drag-region>DeskTick</span>
+                  <span class="text-xs font-bold tracking-widest uppercase" :class="ui.textMuted" title="按住此处拖动窗口">DeskTick</span>
                   <button
                     class="ml-1 flex h-5 w-5 items-center justify-center rounded-md transition hover:opacity-70"
                     :class="ui.textMuted"
@@ -216,9 +236,9 @@ onUnmounted(() => {
                 </button>
               </div>
 
-              <div class="mt-2">
+              <div class="mt-2 cursor-grab active:cursor-grabbing" title="按住空白处拖动窗口">
                 <div class="flex items-baseline gap-1.5">
-                  <span class="text-[54px] font-extrabold font-mono leading-none tracking-tight tabular-nums" :class="ui.clockText" data-tauri-drag-region>{{ clockHHMM }}</span>
+                  <span class="text-[54px] font-extrabold font-mono leading-none tracking-tight tabular-nums" :class="ui.clockText">{{ clockHHMM }}</span>
                   <span class="text-lg font-mono font-semibold tabular-nums" :class="ui.accentText">{{ currentSec }}</span>
                 </div>
                 <div class="mt-1.5 flex items-center justify-between text-xs font-medium" :class="ui.textMuted">
@@ -350,10 +370,10 @@ onUnmounted(() => {
           </section>
 
           <!-- 中栏：所有日程列表 -->
-          <section class="flex flex-col p-5 border-r overflow-hidden" :class="ui.divider" data-tauri-drag-region>
-            <div class="flex items-center justify-between mb-3">
+          <section class="flex flex-col p-5 border-r overflow-hidden" :class="ui.divider">
+            <div class="flex items-center justify-between mb-3 cursor-grab active:cursor-grabbing" title="按住空白处拖动窗口">
               <div class="flex items-center gap-2">
-                <h2 class="text-[15px] font-bold tracking-tight" :class="ui.textMain" data-tauri-drag-region>所有日程</h2>
+                <h2 class="text-[15px] font-bold tracking-tight" :class="ui.textMain">所有日程</h2>
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold" :class="ui.badge">
                   {{ filteredEntries.length }}
                 </span>
@@ -426,10 +446,10 @@ onUnmounted(() => {
           </section>
 
           <!-- 右栏：今日日程列表 -->
-          <section class="flex flex-col p-5 overflow-hidden" data-tauri-drag-region>
-            <div class="flex items-center justify-between mb-3.5">
+          <section class="flex flex-col p-5 overflow-hidden">
+            <div class="flex items-center justify-between mb-3.5 cursor-grab active:cursor-grabbing" title="按住空白处拖动窗口">
               <div class="flex items-center gap-2">
-                <h2 class="text-[15px] font-bold tracking-tight" :class="ui.textMain" data-tauri-drag-region>今日日程</h2>
+                <h2 class="text-[15px] font-bold tracking-tight" :class="ui.textMain">今日日程</h2>
                 <span class="w-2 h-2 rounded-full animate-pulse" :class="ui.brandDot"></span>
               </div>
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold" :class="ui.modePill">
