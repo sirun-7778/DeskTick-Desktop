@@ -5,6 +5,7 @@ import {
   buildToday,
   dateGroupLabel,
   filterScheduleEntries,
+  filterOptionsForMode,
   sourceKeyFromName,
 } from "./schedule";
 
@@ -55,6 +56,22 @@ describe("schedule helpers", () => {
     expect(sourceKeyFromName("飞书日历")).toBe("feishu");
     expect(sourceKeyFromName("钉钉日历")).toBe("dingtalk");
     expect(sourceKeyFromName("个人课表")).toBe("personal");
+  });
+
+  it("only shows the personal / timetable filter in student mode", () => {
+    expect(filterOptionsForMode("work").map((option) => option.key)).toEqual([
+      "all",
+      "wecom",
+      "feishu",
+      "dingtalk",
+    ]);
+    expect(filterOptionsForMode("student").map((option) => option.key)).toEqual([
+      "all",
+      "wecom",
+      "feishu",
+      "dingtalk",
+      "personal",
+    ]);
   });
 
   it("computes today's done / active / upcoming progress and badges", () => {

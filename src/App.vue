@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import SettingsModal from "@/components/SettingsModal.vue";
 import { useBoardStore } from "@/stores/useBoardStore";
@@ -16,6 +16,8 @@ import {
   SOURCE_META,
   buildScheduleEntries,
   buildToday,
+  filterOptionsForMode,
+  filterScheduleEntries,
   formatClockDate,
   formatHHMM,
   groupScheduleEntries,
@@ -33,6 +35,7 @@ import {
 const board = useBoardStore();
 const now = ref(new Date());
 const settingsOpen = ref(false);
+const sourceFilter = ref<SourceKey | "all">("all");
 const actionError = ref<string | null>(null);
 const viewport = ref<HTMLElement | null>(null);
 const scale = ref(1);
@@ -56,8 +59,10 @@ const rootStyle = computed<Record<string, string>>(() => ({
 }));
 
 const entries = computed(() => buildScheduleEntries(board.schedule.items, now.value));
+const visibleFilterOptions = computed(() => filterOptionsForMode(mode.value));
+const filteredEntries = computed(() => filterScheduleEntries(entries.value, sourceFilter.value));
 const groupedAllSchedules = computed<Array<[string, ScheduleCard[]]>>(() =>
-  groupScheduleEntries(entries.value).map(
+  groupScheduleEntries(filteredEntries.value).map(
     ([group, list]) => [group, list.map((entry) => entry.card)] as [string, ScheduleCard[]],
   ),
 );
@@ -97,6 +102,10 @@ function sourceColor(source: SourceKey): string {
   return currentSkin.value.sourceColors[source] ?? currentSkin.value.accentHex;
 }
 
+function filterColor(key: SourceKey | "all"): string {
+  return key === "all" ? "transparent" : sourceColor(key);
+}
+
 function computeScale(): void {
   const element = viewport.value;
   const width = element?.clientWidth || window.innerWidth;
@@ -117,6 +126,12 @@ async function switchMode(next: Mode): Promise<void> {
 function toggleMode(): void {
   void switchMode(mode.value === "work" ? "student" : "work");
 }
+
+watch(mode, (nextMode) => {
+  if (nextMode === "work" && sourceFilter.value === "personal") {
+    sourceFilter.value = "all";
+  }
+});
 
 async function refreshWeather(): Promise<void> {
   actionError.value = null;
@@ -340,7 +355,7 @@ onUnmounted(() => {
               <div class="flex items-center gap-2">
                 <h2 class="text-[15px] font-bold tracking-tight" :class="ui.textMain" data-tauri-drag-region>所有日程</h2>
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold" :class="ui.badge">
-                  {{ entries.length }}
+                  {{ filteredEntries.length }}
                 </span>
               </div>
               <span
@@ -352,9 +367,23 @@ onUnmounted(() => {
               <span v-else class="text-[10px] font-mono" :class="ui.textMuted">CalDAV · 多源聚合</span>
             </div>
 
+            <div class="flex items-center gap-1.5 mb-3 overflow-x-auto pb-0.5" data-testid="source-filters">
+              <button
+                v-for="f in visibleFilterOptions" :key="f.key"
+                class="shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition"
+                :class="sourceFilter === f.key ? ui.modePill : [ui.chipBtn, ui.subDivider]"
+                type="button"
+                :data-testid="`source-filter-${f.key}`"
+                @click="sourceFilter = f.key"
+              >
+                <span v-if="f.dot" class="w-1.5 h-1.5 rounded-full" :style="{ background: filterColor(f.key) }"></span>
+                <span>{{ f.label }}</span>
+              </button>
+            </div>
+
             <div class="flex-1 overflow-y-auto custom-scroll pr-1.5 space-y-3.5">
-              <div v-if="entries.length === 0" class="h-full flex flex-col items-center justify-center gap-2 text-xs" :class="ui.textMuted">
-                <span>{{ board.config.calendars.length === 0 ? "还没有连接日历" : "今天起暂无日程" }}</span>
+              <div v-if="filteredEntries.length === 0" class="h-full flex flex-col items-center justify-center gap-2 text-xs" :class="ui.textMuted">
+                <span>{{ board.config.calendars.length === 0 ? "还没有连接日历" : sourceFilter === "all" ? "今天起暂无日程" : "当前筛选下暂无日程" }}</span>
                 <button
                   v-if="board.config.calendars.length === 0"
                   class="text-[11px] transition hover:opacity-70"

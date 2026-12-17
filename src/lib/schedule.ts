@@ -1,4 +1,5 @@
 import type {
+  Mode,
   ScheduleCard,
   ScheduleItem,
   SourceKey,
@@ -22,6 +23,11 @@ export const FILTER_OPTIONS: Array<{ key: SourceKey | "all"; label: string; dot?
   { key: "dingtalk", label: "钉钉", dot: SOURCE_META.dingtalk.color },
   { key: "personal", label: "个人/课表", dot: SOURCE_META.personal.color },
 ];
+
+/** 「个人/课表」只属于学生模式；工作模式不显示该筛选按钮。 */
+export function filterOptionsForMode(mode: Mode) {
+  return FILTER_OPTIONS.filter((option) => option.key !== "personal" || mode === "student");
+}
 
 const SOURCE_KEYS: SourceKey[] = ["wecom", "feishu", "dingtalk", "personal"];
 const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
