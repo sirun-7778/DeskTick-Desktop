@@ -6,9 +6,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::calendar_sync::{self, CalendarSyncResult};
 use crate::config::{self, AppConfig};
-use crate::hotkeys;
-use crate::local_server;
-use crate::protocol::{AgentState, FocusState, UiOverride};
 use crate::state::Runtime;
 use crate::weather_service::{self, WeatherSnapshot};
 use crate::window::{self, MonitorInfo};
@@ -16,9 +13,6 @@ use crate::window::{self, MonitorInfo};
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
-    pub agent: AgentState,
-    pub focus: FocusState,
-    pub ui_override: Option<UiOverride>,
     pub schedule: CalendarSyncResult,
     pub weather: Option<WeatherSnapshot>,
 }
@@ -38,11 +32,6 @@ pub fn get_config(runtime: State<'_, Arc<Runtime>>) -> AppConfig {
 #[tauri::command]
 pub fn get_snapshot(runtime: State<'_, Arc<Runtime>>) -> Snapshot {
     let config = runtime.config_snapshot();
-    let (agent_state, ui_override) = {
-        let agent = runtime.agent.lock().expect("agent lock poisoned");
-        (agent.state.clone(), agent.ui_override.clone())
-    };
-    let focus = runtime.focus.lock().expect("focus lock poisoned").clone();
     let schedule = {
         let cache = runtime
             .schedule_cache
@@ -56,13 +45,7 @@ pub fn get_snapshot(runtime: State<'_, Arc<Runtime>>) -> Snapshot {
         .expect("weather cache lock poisoned")
         .clone();
 
-    Snapshot {
-        agent: agent_state,
-        focus,
-        ui_override,
-        schedule,
-        weather,
-    }
+    Snapshot { schedule, weather }
 }
 
 #[tauri::command]
@@ -94,40 +77,8 @@ pub async fn save_config(
     let previous = runtime.config_snapshot();
     let mut warnings = Vec::new();
 
-    // 端口变化：先在新端口绑定并启动，成功后再切换，失败时保持旧服务不变。
-    let mut new_server_handle = None;
-    if config.local_http_port != previous.local_http_port {
-        match local_server::bind_and_spawn(
-            config.local_http_port,
-            app.clone(),
-            runtime.inner().clone(),
-        )
-        .await
-        {
-            Ok(handle) => new_server_handle = Some(handle),
-            Err(error) => return Err(error),
-        }
-    }
-
-    if let Err(error) = config::save_config(&runtime.config_dir, &config) {
-        if let Some(handle) = new_server_handle.take() {
-            handle.abort();
-        }
-        return Err(error);
-    }
-
+    config::save_config(&runtime.config_dir, &config)?;
     *runtime.config.lock().expect("config lock poisoned") = config.clone();
-
-    if let Some(handle) = new_server_handle {
-        if let Some(old) = runtime
-            .http_handle
-            .lock()
-            .expect("http handle lock poisoned")
-            .replace(handle)
-        {
-            old.abort();
-        }
-    }
 
     if previous.weather != config.weather {
         let weather_app = app.clone();
@@ -139,20 +90,14 @@ pub async fn save_config(
         });
     }
 
-    if previous.todo_feeds != config.todo_feeds {
-        let todo_app = app.clone();
-        let todo_runtime = Arc::clone(runtime.inner());
+    if previous.calendars != config.calendars {
+        let calendar_app = app.clone();
+        let calendar_runtime = Arc::clone(runtime.inner());
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = crate::todo_sync::sync_all(&todo_app, &todo_runtime).await {
-                log::warn!("待办配置变更后同步失败：{error}");
+            if let Err(error) = calendar_sync::sync_all(&calendar_app, &calendar_runtime).await {
+                log::warn!("日历配置变更后同步失败：{error}");
             }
         });
-    }
-
-    if previous.hotkeys.toggle_focus != config.hotkeys.toggle_focus
-        || previous.hotkeys.toggle_pin != config.hotkeys.toggle_pin
-    {
-        warnings.extend(hotkeys::register_global_hotkeys(&app, &config.hotkeys));
     }
 
     if let Err(error) = window::apply_display_settings(
@@ -206,27 +151,4 @@ pub async fn sync_weather(
 #[tauri::command]
 pub async fn geocode_city(query: String) -> Result<Vec<weather_service::GeocodeResult>, String> {
     weather_service::geocode_city(&query).await
-}
-
-#[tauri::command]
-pub async fn sync_todo_feeds(
-    app: AppHandle,
-    runtime: State<'_, Arc<Runtime>>,
-) -> Result<crate::todo_sync::TodoSyncResult, String> {
-    crate::todo_sync::sync_all(&app, runtime.inner()).await
-}
-
-#[tauri::command]
-pub fn set_focus_state(
-    runtime: State<'_, Arc<Runtime>>,
-    state: FocusState,
-) -> Result<(), String> {
-    if !(1..=120).contains(&state.duration_minutes) {
-        return Err("聚焦时长需在 1~120 分钟之间".into());
-    }
-    if state.remaining_seconds > state.duration_minutes * 60 {
-        return Err("remainingSeconds 超出范围".into());
-    }
-    *runtime.focus.lock().expect("focus lock poisoned") = state;
-    Ok(())
 }

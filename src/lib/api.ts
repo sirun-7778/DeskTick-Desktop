@@ -3,22 +3,20 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen } from "@tauri-apps/api/event";
 import type {
   AppConfig,
+  CalendarSource,
+  CalendarSourceType,
   CalendarSyncResult,
-  FocusState,
   GeocodeResult,
+  Mode,
   MonitorInfo,
   SaveConfigResult,
-  Snapshot,
   ScheduleItem,
-  TodoSyncResult,
+  Snapshot,
+  SourceKey,
   WeatherSnapshot,
 } from "@/types/protocol";
-import {
-  defaultAgentState,
-  defaultConfig,
-  defaultFocusState,
-} from "./defaults";
-import { withLiveStatuses } from "./time";
+import { defaultConfig } from "./defaults";
+import { normalizeSourceKey } from "./schedule";
 import { validateConfig } from "./validation";
 
 /**
@@ -30,22 +28,49 @@ export const isDesktop =
 
 const MOCK_CONFIG_KEY = "desktick.mock.config.v1";
 
-function mergeConfig(base: AppConfig, saved: Partial<AppConfig>): AppConfig {
-  const merged = {
-    ...base,
-    ...saved,
-    hotkeys: { ...base.hotkeys, ...(saved.hotkeys ?? {}) },
-    nightSleep: { ...base.nightSleep, ...(saved.nightSleep ?? {}) },
-    pixelShift: { ...base.pixelShift, ...(saved.pixelShift ?? {}) },
-    weather: { ...base.weather, ...(saved.weather ?? {}) },
-    calendars: saved.calendars ?? base.calendars,
-    todoFeeds: saved.todoFeeds ?? base.todoFeeds,
+function normalizeSavedSource(raw: unknown, index: number): CalendarSource {
+  const source = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<CalendarSource>;
+  const kind: CalendarSourceType =
+    source.type === "caldav" || source.type === "exchange" ? source.type : "ics";
+  const url = typeof source.url === "string" ? source.url : "";
+  const name = typeof source.name === "string" && source.name ? source.name : `日历 ${index + 1}`;
+  const sourceKey: SourceKey = normalizeSourceKey(source.sourceKey, `${name} ${url}`);
+  return {
+    id: typeof source.id === "string" && source.id ? source.id : `calendar-${index + 1}`,
+    name,
+    type: kind,
+    url,
+    username: typeof source.username === "string" ? source.username : null,
+    password: typeof source.password === "string" ? source.password : null,
+    sourceKey,
+    enabled: source.enabled !== false,
+    syncIntervalMinutes:
+      typeof source.syncIntervalMinutes === "number" ? source.syncIntervalMinutes : 10,
   };
-  // Legacy browser-preview configs may still carry the removed Agent mode.
-  if (merged.mode !== "work" && merged.mode !== "study") {
-    merged.mode = base.mode;
-  }
-  return merged;
+}
+
+function mergeConfig(base: AppConfig, saved: Partial<AppConfig>): AppConfig {
+  let mode: Mode = base.mode;
+  if (saved.mode === "work" || saved.mode === "student") mode = saved.mode;
+  else if ((saved.mode as unknown) === "study") mode = "student";
+
+  const weather = saved.weather ?? base.weather;
+  return {
+    version: typeof saved.version === "string" && saved.version ? saved.version : base.version,
+    mode,
+    targetMonitorIndex:
+      typeof saved.targetMonitorIndex === "number" ? saved.targetMonitorIndex : null,
+    alwaysOnTop: Boolean(saved.alwaysOnTop),
+    weather: {
+      cityName: typeof weather.cityName === "string" && weather.cityName ? weather.cityName : base.weather.cityName,
+      latitude: Number.isFinite(weather.latitude) ? weather.latitude : base.weather.latitude,
+      longitude: Number.isFinite(weather.longitude) ? weather.longitude : base.weather.longitude,
+      refreshMinutes: Number.isFinite(weather.refreshMinutes) ? weather.refreshMinutes : base.weather.refreshMinutes,
+    },
+    calendars: Array.isArray(saved.calendars)
+      ? saved.calendars.map((source, index) => normalizeSavedSource(source, index))
+      : base.calendars,
+  };
 }
 
 function mockConfig(): AppConfig {
@@ -70,60 +95,63 @@ function saveMockConfig(config: AppConfig): void {
 
 function mockSchedule(): ScheduleItem[] {
   const now = new Date();
-  const offset = (minutes: number): string =>
-    new Date(now.getTime() + minutes * 60_000).toISOString();
-  const items: ScheduleItem[] = [
-    {
-      id: "mock-sync",
-      title: "团队同步",
-      locationOrLink: "会议室 A",
-      startTime: offset(-15),
-      endTime: offset(25),
-      sourceName: "企业微信",
-      isAllDay: false,
-      status: "ongoing",
-    },
-    {
-      id: "mock-review",
-      title: "产品设计评审",
-      locationOrLink: "meet.example.com/design",
-      startTime: offset(60),
-      endTime: offset(120),
-      sourceName: "飞书",
-      isAllDay: false,
-      status: "upcoming",
-    },
-    {
-      id: "mock-focus",
-      title: "专注写代码",
-      startTime: offset(150),
-      endTime: offset(240),
-      sourceName: "本地日程",
-      isAllDay: false,
-      status: "upcoming",
-    },
-  ];
-  return withLiveStatuses(items, now);
+  const offset = (minutes: number): Date => new Date(now.getTime() + minutes * 60_000);
+  const atDay = (days: number, hours: number, minutes: number): Date => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + days);
+    date.setHours(hours, minutes, 0, 0);
+    return date;
+  };
+  const add = (
+    id: string,
+    title: string,
+    location: string,
+    start: Date,
+    end: Date,
+    sourceKey: SourceKey,
+    sourceName: string,
+  ): ScheduleItem => ({
+    id,
+    title,
+    locationOrLink: location,
+    startTime: start.toISOString(),
+    endTime: end.toISOString(),
+    sourceName,
+    sourceKey,
+    isAllDay: false,
+    status: "upcoming",
+  });
+
+  return [
+    add("mock-active", "产研晨会与版本排期对齐", "会议室 402", offset(-15), offset(25), "wecom", "企业微信"),
+    add("mock-review", "Q4 商业化看板需求评审", "飞书视频会议", offset(60), offset(120), "feishu", "飞书日历"),
+    add("mock-design", "DeskTick 桌面副屏视觉定稿会", "设计部 · 玻璃房", offset(150), offset(210), "feishu", "飞书日历"),
+    add("mock-vendor", "供应商接口联调与验收", "钉钉会议", offset(270), offset(315), "dingtalk", "钉钉日历"),
+    add("mock-gym", "健身房有氧训练", "世纪大道店", offset(420), offset(480), "personal", "个人日历"),
+    add("mock-tomorrow-1", "客户年度复盘方案预演", "会议室 301", atDay(1, 10, 0), atDay(1, 11, 0), "wecom", "企业微信"),
+    add("mock-tomorrow-2", "前端性能优化专项分享", "线上直播间", atDay(1, 14, 30), atDay(1, 15, 30), "feishu", "飞书日历"),
+    add("mock-next", "全员周会与 OKR 进度同步", "报告厅 A", atDay(2, 15, 0), atDay(2, 16, 0), "dingtalk", "钉钉日历"),
+    add("mock-class", "高等数学（上）· 积分应用", "教三 201", atDay(3, 8, 0), atDay(3, 9, 40), "personal", "个人课表"),
+  ].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
 }
 
 function mockWeather(): WeatherSnapshot {
   return {
-    temperatureC: 12.4,
-    tempMinC: 8,
-    tempMaxC: 15,
+    temperatureC: 14.2,
+    tempMinC: 9,
+    tempMaxC: 18,
     weatherCode: 1,
-    description: "多云间晴",
+    description: "晴间多云",
     updatedAt: new Date().toISOString(),
     fromCache: true,
+    airQuality: 38,
+    hourlyTemperature: [11, 12, 14, 15, 14],
   };
 }
 
 function mockSnapshot(): Snapshot {
   const now = new Date().toISOString();
   return {
-    agent: defaultAgentState(),
-    focus: defaultFocusState(),
-    uiOverride: null,
     schedule: {
       items: mockSchedule(),
       errors: [],
@@ -182,13 +210,12 @@ export async function applyDisplaySettings(
 
 export async function syncCalendars(): Promise<CalendarSyncResult> {
   if (!isDesktop) {
-    const result: CalendarSyncResult = {
+    return {
       items: mockSchedule(),
       errors: [],
       fromCache: true,
       updatedAt: new Date().toISOString(),
     };
-    return result;
   }
   return invoke<CalendarSyncResult>("sync_calendars");
 }
@@ -219,29 +246,10 @@ export async function geocodeCity(query: string): Promise<GeocodeResult[]> {
   return invoke<GeocodeResult[]>("geocode_city", { query: text });
 }
 
-export async function syncTodoFeeds(): Promise<TodoSyncResult> {
-  if (!isDesktop) {
-    return { feeds: [], updatedAt: new Date().toISOString() };
-  }
-  return invoke<TodoSyncResult>("sync_todo_feeds");
-}
-
-export async function setFocusState(state: FocusState): Promise<void> {
-  if (!isDesktop) return;
-  await invoke("set_focus_state", { state });
-}
-
 export const EVENTS = {
-  agentUpdated: "agent://updated",
   configUpdated: "config://updated",
   scheduleUpdated: "schedule://updated",
   weatherUpdated: "weather://updated",
-  todoUpdated: "todos://updated",
-  focusStart: "focus://start",
-  hotkeyToggleFocus: "hotkey://toggle-focus",
-  hotkeyTogglePin: "hotkey://toggle-pin",
-  hotkeySelectPrev: "hotkey://select-prev",
-  hotkeySelectNext: "hotkey://select-next",
   trayOpenSettings: "tray://open-settings",
 } as const;
 

@@ -14,13 +14,14 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-use crate::config::{AppConfig, CalendarSource, CalendarSourceType};
+use crate::config::{AppConfig, CalendarSource, CalendarSourceType, SourceKey};
 use crate::state::{now_iso, Runtime};
 
 pub const CACHE_FILE: &str = "cache_schedule.json";
 const FETCH_TIMEOUT_SECS: u64 = 15;
 const MAX_BODY_BYTES: usize = 5 * 1024 * 1024;
 const MAX_LOOKAHEAD_ITERATIONS: i64 = 200_000;
+const LOOKAHEAD_DAYS: i64 = 30;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -46,6 +47,9 @@ pub struct ScheduleItem {
     pub start_time: String,
     pub end_time: String,
     pub source_name: String,
+    /// 企微 / 飞书 / 钉钉 / 个人课表——用于前端来源色标和筛选。
+    #[serde(default)]
+    pub source_key: SourceKey,
     pub is_all_day: bool,
     #[serde(default)]
     pub status: ScheduleStatus,
@@ -140,7 +144,10 @@ pub fn cached_result(
 
     for source in config.calendars.iter().filter(|source| source.enabled) {
         if let Some(cached) = cache.sources.get(&source.id) {
-            items.extend(cached.items.iter().cloned());
+            items.extend(cached.items.iter().cloned().map(|mut item| {
+                item.source_key = source.source_key;
+                item
+            }));
             if let Some(message) = &cached.error {
                 errors.push(SyncError {
                     source_id: source.id.clone(),
@@ -174,11 +181,12 @@ pub fn cached_result(
     }
 }
 
-fn today_range(now: DateTime<Local>) -> (DateTime<Local>, DateTime<Local>) {
+/// The all-schedules panorama shows today plus the next 30 days.
+fn schedule_range(now: DateTime<Local>) -> (DateTime<Local>, DateTime<Local>) {
     let date = now.date_naive();
     let start_naive = date.and_hms_opt(0, 0, 0).expect("midnight is valid");
     let start = Local.from_local_datetime(&start_naive).earliest().unwrap_or(now);
-    let next_date = date.succ_opt().unwrap_or(date);
+    let next_date = date + ChronoDuration::days(LOOKAHEAD_DAYS);
     let end_naive = next_date.and_hms_opt(0, 0, 0).expect("midnight is valid");
     let end = Local
         .from_local_datetime(&end_naive)
@@ -560,7 +568,7 @@ async fn fetch_source(
     day_end: DateTime<Local>,
     now: DateTime<Local>,
 ) -> Result<Vec<ScheduleItem>, String> {
-    match source.kind {
+    let mut items = match source.kind {
         CalendarSourceType::Ics => {
             let bytes = fetch_bytes(client, &source.url).await?;
             let text = String::from_utf8_lossy(&bytes);
@@ -573,7 +581,11 @@ async fn fetch_source(
         CalendarSourceType::Exchange => {
             crate::eas_sync::fetch_events(client, source, day_start, day_end, now).await
         }
+    }?;
+    for item in &mut items {
+        item.source_key = source.source_key;
     }
+    Ok(items)
 }
 
 async fn sync_sources(
@@ -584,7 +596,7 @@ async fn sync_sources(
     let _guard = runtime.sync_lock.lock().await;
     let config = runtime.config_snapshot();
     let now = Local::now();
-    let (day_start, day_end) = today_range(now);
+    let (day_start, day_end) = schedule_range(now);
     let client = Client::builder()
         .timeout(Duration::from_secs(FETCH_TIMEOUT_SECS))
         .user_agent(format!("DeskTick/{}", env!("CARGO_PKG_VERSION")))
@@ -1408,6 +1420,7 @@ fn event_items(
             start_time: start_local.to_rfc3339_opts(SecondsFormat::Secs, false),
             end_time: end_local.to_rfc3339_opts(SecondsFormat::Secs, false),
             source_name: source_name.to_string(),
+            source_key: SourceKey::Personal,
             is_all_day,
             status,
         });
@@ -1720,8 +1733,9 @@ END:VCALENDAR]]></c:calendar-data>
                     location_or_link: None,
                     start_time: "2026-12-16T01:00:00+00:00".into(),
                     end_time: "2026-12-16T02:00:00+00:00".into(),
-                    source_name: "来源".into(),
-                    is_all_day: false,
+            source_name: "来源".into(),
+            source_key: SourceKey::Personal,
+            is_all_day: false,
                     status: ScheduleStatus::Upcoming,
                 }],
                 updated_at: "2026-12-16T02:00:00Z".into(),
@@ -1864,6 +1878,7 @@ END:VCALENDAR]]></c:calendar-data>
             url: format!("http://{address}"),
             username: Some("user".into()),
             password: Some("secret".into()),
+            source_key: SourceKey::Personal,
             enabled: true,
             sync_interval_minutes: 10,
         };
@@ -1872,7 +1887,7 @@ END:VCALENDAR]]></c:calendar-data>
             .build()
             .expect("mock client");
         let now = local_dt(2026, 12, 16, 12, 0);
-        let (day_start, day_end) = today_range(now);
+        let (day_start, day_end) = schedule_range(now);
         let text = fetch_caldav_source(&client, &source, day_start, day_end)
             .await
             .expect("CalDAV discovery and REPORT");

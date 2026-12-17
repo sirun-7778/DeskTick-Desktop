@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { CalendarSource, CalendarSourceType } from "@/types/protocol";
+import type { CalendarSource, CalendarSourceType, SourceKey } from "@/types/protocol";
 
 const emit = defineEmits<{
   add: [source: CalendarSource];
@@ -16,6 +16,7 @@ interface ProviderOption {
   accent: string;
   summary: string;
   kind: CalendarSourceType;
+  sourceKey: SourceKey;
   defaultName: string;
   defaultUrl?: string;
   urlLabel: string;
@@ -32,6 +33,7 @@ const providers: ProviderOption[] = [
     accent: "#3370ff",
     summary: "用飞书自带的日历同步",
     kind: "caldav",
+    sourceKey: "feishu",
     defaultName: "飞书日历",
     defaultUrl: "https://caldav.feishu.cn",
     urlLabel: "服务器地址",
@@ -49,6 +51,7 @@ const providers: ProviderOption[] = [
     accent: "#2f8f83",
     summary: "用企业微信的 Exchange 账户同步",
     kind: "exchange",
+    sourceKey: "wecom",
     defaultName: "企业微信日程",
     defaultUrl: "https://wecom.work",
     urlLabel: "服务器",
@@ -66,6 +69,7 @@ const providers: ProviderOption[] = [
     accent: "#1677ff",
     summary: "用钉钉自带的日历同步",
     kind: "caldav",
+    sourceKey: "dingtalk",
     defaultName: "钉钉日历",
     defaultUrl: "https://calendar.dingtalk.com",
     urlLabel: "服务器地址",
@@ -83,6 +87,7 @@ const providers: ProviderOption[] = [
     accent: "#4a7cff",
     summary: "粘贴滴答清单生成的订阅链接",
     kind: "ics",
+    sourceKey: "personal",
     defaultName: "滴答清单",
     urlLabel: "订阅链接",
     urlPlaceholder: "https://...",
@@ -91,7 +96,7 @@ const providers: ProviderOption[] = [
       "点击「获取 URL」，选择要显示的清单，复制生成的链接。",
       "把链接粘贴到下边。DeskTick 只读拉取，不会修改你的任务。",
     ],
-    note: "只显示今天有日期的条目；完成后可以随时在列表里暂停或删除连接。",
+    note: "订阅里带日期的条目会出现在日程列表中；可以随时暂停或删除连接。",
   },
   {
     id: "ics",
@@ -100,6 +105,7 @@ const providers: ProviderOption[] = [
     accent: "#8b5cf6",
     summary: "任何 .ics 订阅链接",
     kind: "ics",
+    sourceKey: "personal",
     defaultName: "日历订阅",
     urlLabel: "订阅链接",
     urlPlaceholder: "https://.../calendar.ics",
@@ -115,6 +121,7 @@ const providers: ProviderOption[] = [
     accent: "#a8784d",
     summary: "服务器地址 + 账号 + 专用密码",
     kind: "caldav",
+    sourceKey: "personal",
     defaultName: "CalDAV 日历",
     urlLabel: "服务器地址 / 日历地址",
     urlPlaceholder: "https://caldav.example.com",
@@ -198,6 +205,7 @@ function submit(): void {
     id: newSourceId(),
     name: name.value.trim() || provider.defaultName,
     type: provider.kind,
+    sourceKey: provider.sourceKey,
     url: normalizedUrl,
     username: needsCredentials ? username.value.trim() : null,
     password: needsCredentials ? password.value : null,

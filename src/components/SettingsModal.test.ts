@@ -9,28 +9,23 @@ describe("SettingsModal", () => {
     localStorage.clear();
   });
 
-  it("validates and saves the local HTTP port", async () => {
+  it("only offers work and student modes and removed obsolete sections", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
-    const board = useBoardStore();
+    useBoardStore();
     const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
     await flushPromises();
 
-    const port = wrapper.find('[data-testid="settings-port"]');
-    await port.setValue("80");
-    await wrapper.find('[data-testid="settings-save"]').trigger("click");
-    await flushPromises();
-
-    expect(wrapper.find(".notice.error").text()).toContain("端口");
-    expect(wrapper.emitted("close")).toBeUndefined();
-    expect(board.config.localHttpPort).toBe(18480);
-
-    await port.setValue("19001");
-    await wrapper.find('[data-testid="settings-save"]').trigger("click");
-    await flushPromises();
-
-    expect(board.config.localHttpPort).toBe(19001);
-    expect(wrapper.emitted("close")).toHaveLength(1);
+    const modeSelect = wrapper.find("select");
+    const values = modeSelect.findAll("option").map((option) => option.attributes("value"));
+    expect(values).toEqual(["work", "student"]);
+    const text = wrapper.text();
+    expect(text).not.toContain("Agent");
+    expect(text).not.toContain("待办自动同步");
+    expect(text).not.toContain("快捷键");
+    expect(text).not.toContain("夜间休眠");
+    expect(text).not.toContain("目标倒计时");
+    expect(text).not.toContain("本地 HTTP 端口");
     wrapper.unmount();
   });
 
@@ -51,7 +46,7 @@ describe("SettingsModal", () => {
     wrapper.unmount();
   });
 
-  it("resolves city coordinates through Open-Meteo geocoding", async () => {
+  it("resolves city coordinates through Open-Meteo geocoding and saves", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const board = useBoardStore();
@@ -78,7 +73,7 @@ describe("SettingsModal", () => {
     wrapper.unmount();
   });
 
-  it("normalizes migrated Exchange server URLs so the settings can save", async () => {
+  it("normalizes migrated Exchange server URLs so settings can save", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const board = useBoardStore();
@@ -92,6 +87,7 @@ describe("SettingsModal", () => {
           url: "wecom.work",
           username: "user@example.wecom.work",
           password: "secret",
+          sourceKey: "wecom",
           enabled: true,
           syncIntervalMinutes: 10,
         },
@@ -100,31 +96,12 @@ describe("SettingsModal", () => {
     const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
     await flushPromises();
 
-    await wrapper.find('[data-testid="settings-port"]').setValue("19002");
     await wrapper.find('[data-testid="settings-save"]').trigger("click");
     await flushPromises();
 
     expect(wrapper.find(".notice.error").exists()).toBe(false);
     expect(wrapper.emitted("close")).toHaveLength(1);
     expect(board.config.calendars[0].url).toBe("https://wecom.work");
-    wrapper.unmount();
-  });
-
-  it("rejects malformed hotkeys", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    useBoardStore();
-    const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
-    await flushPromises();
-
-    const hotkeyInputs = wrapper.findAll('input[placeholder="Alt+F"]');
-    expect(hotkeyInputs.length).toBe(1);
-    await hotkeyInputs[0].setValue("Foo+F");
-    await wrapper.find('[data-testid="settings-save"]').trigger("click");
-    await flushPromises();
-
-    expect(wrapper.find(".notice.error").text()).toContain("快捷键");
-    expect(wrapper.emitted("close")).toBeUndefined();
     wrapper.unmount();
   });
 });

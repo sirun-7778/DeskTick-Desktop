@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { useBoardStore } from "@/stores/useBoardStore";
 import type {
   AppConfig,
   CalendarSource,
   GeocodeResult,
   MonitorInfo,
-  TodoFeedConfig,
 } from "@/types/protocol";
 import { defaultConfig } from "@/lib/defaults";
-import { isHexColor, validateConfig } from "@/lib/validation";
+import { validateConfig } from "@/lib/validation";
 import { geocodeCity, listMonitors } from "@/lib/api";
-import { pad2 } from "@/lib/time";
 import CalendarConnectWizard from "./CalendarConnectWizard.vue";
 
 const emit = defineEmits<{ close: [] }>();
@@ -20,13 +18,6 @@ const board = useBoardStore();
 
 function cloneConfig(cfg: AppConfig): AppConfig {
   return JSON.parse(JSON.stringify(cfg)) as AppConfig;
-}
-
-function newTodoFeedId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `todo-feed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function normalizeCalendarUrl(raw: string): string {
@@ -51,32 +42,6 @@ const geocoding = ref(false);
 const geocodeResults = ref<GeocodeResult[]>([]);
 const geocodeMessage = ref<{ kind: "ok" | "hint" | "error"; text: string } | null>(null);
 const lastGeocodeQuery = ref(draft.value.weather.cityName.trim());
-
-const hours = Array.from({ length: 24 }, (_, index) => index);
-
-const accentValue = computed({
-  get: () =>
-    draft.value.accentColorOverride && isHexColor(draft.value.accentColorOverride)
-      ? draft.value.accentColorOverride
-      : "#ff6b00",
-  set: (value: string) => {
-    draft.value.accentColorOverride = value;
-  },
-});
-
-const accentLabel = computed(
-  () => draft.value.accentColorOverride || "跟随主题",
-);
-
-const weatherCityCoordsMismatch = computed(() => {
-  const city = draft.value.weather.cityName.trim();
-  if (!city || city === "北京") return false;
-  const defaults = defaultConfig().weather;
-  return (
-    Math.abs(draft.value.weather.latitude - defaults.latitude) < 0.01 &&
-    Math.abs(draft.value.weather.longitude - defaults.longitude) < 0.01
-  );
-});
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -169,28 +134,13 @@ async function ensureCityResolved(): Promise<boolean> {
 
 function normalizeForSave(source: AppConfig): AppConfig {
   const next = cloneConfig(source);
-  next.accentColorOverride = next.accentColorOverride?.trim() || null;
-  next.examOrMilestoneTitle = next.examOrMilestoneTitle?.trim() || null;
-  next.examOrMilestoneDate = next.examOrMilestoneDate?.trim() || null;
   next.weather.cityName = next.weather.cityName.trim();
-  next.weather.customApiUrl = next.weather.customApiUrl?.trim() || null;
-  next.hotkeys = {
-    toggleFocus: next.hotkeys.toggleFocus.trim(),
-    togglePin: next.hotkeys.togglePin.trim(),
-    selectPrev: next.hotkeys.selectPrev.trim(),
-    selectNext: next.hotkeys.selectNext.trim(),
-  };
   next.calendars = next.calendars.map((calendar) => ({
     ...calendar,
     name: calendar.name.trim(),
     url: normalizeCalendarUrl(calendar.url),
     username: calendar.username?.trim() || null,
     password: calendar.password || null,
-  }));
-  next.todoFeeds = next.todoFeeds.map((feed) => ({
-    ...feed,
-    name: feed.name.trim(),
-    url: feed.url.trim().replace(/^webcal:\/\//i, "https://"),
   }));
   return next;
 }
@@ -239,29 +189,9 @@ function removeCalendar(index: number): void {
   warnings.value = [];
 }
 
-function addTodoFeed(): void {
-  const feed: TodoFeedConfig = {
-    id: newTodoFeedId(),
-    name: "滴答清单待办",
-    url: "",
-    enabled: true,
-    syncIntervalMinutes: 10,
-  };
-  draft.value.todoFeeds.push(feed);
-  errors.value = [];
-  warnings.value = [];
-}
-
-function removeTodoFeed(index: number): void {
-  draft.value.todoFeeds.splice(index, 1);
-  errors.value = [];
-  warnings.value = [];
-}
-
 function restoreDefaults(): void {
   const calendars = draft.value.calendars.map((calendar) => ({ ...calendar }));
-  const todoFeeds = draft.value.todoFeeds.map((feed) => ({ ...feed }));
-  draft.value = { ...defaultConfig(), calendars, todoFeeds };
+  draft.value = { ...defaultConfig(), calendars };
   clearEditors();
   warnings.value = [];
   syncMessage.value = "";
@@ -333,7 +263,7 @@ async function connectCalendar(source: CalendarSource): Promise<void> {
     const count = schedule.items.filter((item) => item.sourceName === source.name).length;
     calendarMessage.value = {
       kind: "ok",
-      text: `已连接「${source.name}」：今天读取到 ${count} 个日程。`,
+      text: `已连接「${source.name}」：读取到 ${count} 个日程。`,
     };
   } catch (error) {
     calendarMessage.value = {
@@ -425,93 +355,23 @@ onUnmounted(() => {
         </div>
 
         <section class="section">
-          <h3>场景与外观</h3>
-          <div class="grid-3">
+          <h3>场景模式</h3>
+          <div class="grid-2">
             <label class="field">
-              <span class="field-label">场景模式</span>
+              <span class="field-label">默认场景</span>
               <select v-model="draft.mode" class="field-input">
-                <option value="work">上班模式（work）</option>
-                <option value="study">学生模式（study）</option>
+                <option value="work">办公模式（work）</option>
+                <option value="student">学习模式（student）</option>
               </select>
-              <span class="field-hint">决定左栏倒计时槽位与默认展示内容。</span>
+              <span class="field-hint">主界面左上角可以随时切换；这里设置的是启动默认值。</span>
             </label>
-            <label class="field">
-              <span class="field-label">主题皮肤</span>
-              <select v-model="draft.theme" class="field-input">
-                <option value="obsidian">Obsidian · 暗黑极简</option>
-                <option value="braun">Braun · 博朗工业</option>
-                <option value="night-focus">Night Focus · 高对比专注</option>
-              </select>
-              <span class="field-hint">Agent 可通过 ui_override 临时覆盖。</span>
-            </label>
-            <label class="field">
-              <span class="field-label">布局预设</span>
-              <select v-model="draft.layoutPreset" class="field-input">
-                <option value="standard_3col">标准三栏 340 / 500 / 440</option>
-                <option value="agent_wide">宽屏 300 / 640 / 340</option>
-                <option value="focus_minimal">极简专注 300 / 980（隐藏右栏）</option>
-              </select>
-              <span class="field-hint">1280×480 基准画布内等比铺排。</span>
-            </label>
-          </div>
-          <div class="field">
-            <span class="field-label">强调色覆盖</span>
-            <div class="accent-row">
-              <input
-                v-model="accentValue"
-                class="color-input"
-                type="color"
-                aria-label="强调色"
-              />
-              <span class="accent-value mono">{{ accentLabel }}</span>
-              <button
-                v-if="draft.accentColorOverride"
-                class="ghost-btn small-btn"
-                type="button"
-                @click="draft.accentColorOverride = null"
-              >
-                清除覆盖
-              </button>
-            </div>
-            <span class="field-hint">只覆盖 --accent-primary，需为 #RRGGBB；其余边框与背景维持当前主题。</span>
           </div>
         </section>
 
-        <section class="section">
-          <h3>目标倒计时</h3>
-          <div class="grid-2">
-            <label class="field">
-              <span class="field-label">考试 / 目标名称</span>
-              <input
-                v-model="draft.examOrMilestoneTitle"
-                class="field-input"
-                type="text"
-                maxlength="40"
-                placeholder="如 考研初试 / 项目上线"
-              />
-            </label>
-            <label class="field">
-              <span class="field-label">目标日期</span>
-              <input
-                v-model="draft.examOrMilestoneDate"
-                class="field-input"
-                type="date"
-              />
-              <span class="field-hint">学生模式下显示；按本地时区当日计算天数。</span>
-            </label>
-          </div>
-        </section>
 
         <section class="section">
           <h3>天气</h3>
           <div class="grid-3">
-            <label class="field">
-              <span class="field-label">服务</span>
-              <select v-model="draft.weather.provider" class="field-input">
-                <option value="open-meteo">Open-Meteo</option>
-                <option value="custom">自定义（Open-Meteo 兼容）</option>
-              </select>
-            </label>
             <div class="field">
               <span class="field-label">城市名称</span>
               <div class="city-lookup-row">
@@ -570,15 +430,6 @@ onUnmounted(() => {
                 data-testid="settings-longitude"
               />
             </label>
-            <label class="field">
-              <span class="field-label">自定义接口地址</span>
-              <input
-                v-model="draft.weather.customApiUrl"
-                class="field-input"
-                type="url"
-                placeholder="仅自定义服务时使用"
-              />
-            </label>
           </div>
           <div
             v-if="geocodeMessage"
@@ -601,12 +452,9 @@ onUnmounted(() => {
               <span class="geo-coords mono">{{ result.latitude.toFixed(4) }}, {{ result.longitude.toFixed(4) }}</span>
             </button>
           </div>
-          <p v-if="weatherCityCoordsMismatch" class="field-hint weather-mismatch">
-            城市名与当前经纬度可能不一致：经纬度仍是北京的默认值，请点击「查找城市」自动获取。
-          </p>
           <span class="field-hint">
             输入城市名后会自动通过 Open-Meteo 地理编码填入经纬度（如「威海」或「朝阳, 辽宁」），也可手动修改。
-            离线时自动回退到本地缓存；接口需返回 Open-Meteo 的 current / daily 结构。
+            天气数据来自 Open-Meteo 免 Key 接口，自动获取当前天气、±2 小时逐小时温度与空气质量；离线时回退本地缓存。
           </span>
         </section>
 
@@ -662,7 +510,7 @@ onUnmounted(() => {
             </div>
             <div class="source-summary">{{ sourceSummary(source) }}</div>
             <div v-if="editingId === source.id" class="source-edit">
-              <div class="grid-2">
+              <div class="grid-3">
                 <label class="field">
                   <span class="field-label">显示名称</span>
                   <input
@@ -681,6 +529,15 @@ onUnmounted(() => {
                     min="1"
                     max="1440"
                   />
+                </label>
+                <label class="field">
+                  <span class="field-label">来源筛选色标</span>
+                  <select v-model="source.sourceKey" class="field-input">
+                    <option value="wecom">企微 · 蓝</option>
+                    <option value="feishu">飞书 · 绿</option>
+                    <option value="dingtalk">钉钉 · 橙</option>
+                    <option value="personal">个人 / 课表 · 紫</option>
+                  </select>
                 </label>
               </div>
               <label class="field">
@@ -721,71 +578,6 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section class="section">
-          <div class="section-head">
-            <h3>待办自动同步（只读）</h3>
-            <button class="ghost-btn" type="button" @click="addTodoFeed">
-              + 连接滴答清单待办
-            </button>
-          </div>
-          <p class="section-hint">
-            在滴答清单桌面端：头像 → 设置 → 关联与导入 → 其他 → 订阅滴答清单 → 获取 URL，
-            选择要同步的清单并复制链接，粘贴到下面。DeskTick 会按周期自动拉取有日期的任务，
-            合并到「待办 / DDL」，不需要手工导出导入。
-          </p>
-          <p class="section-hint">
-            只读：滴答清单里的新增、修改、完成或删除会在下次同步时反映到 DeskTick；
-            在 DeskTick 本地勾选/置顶不会写回滴答清单。滴答清单订阅只包含有日期的任务，
-            已完成的任务不会出现在订阅中。
-          </p>
-          <div v-if="draft.todoFeeds.length === 0" class="empty-sources">
-            还没有待办同步源。点击右上角「连接滴答清单待办」添加。
-          </div>
-          <div v-for="(feed, index) in draft.todoFeeds" :key="feed.id" class="source-card">
-            <div class="source-top">
-              <span class="source-index mono">#{{ index + 1 }}</span>
-              <span class="source-type">待办订阅</span>
-              <strong class="source-name">{{ feed.name || "未命名待办源" }}</strong>
-              <label class="check-inline">
-                <input v-model="feed.enabled" type="checkbox" />
-                启用
-              </label>
-              <button
-                class="ghost-btn danger small-btn"
-                type="button"
-                @click="removeTodoFeed(index)"
-              >
-                删除
-              </button>
-            </div>
-            <div class="grid-2">
-              <label class="field">
-                <span class="field-label">显示名称</span>
-                <input v-model="feed.name" class="field-input" type="text" maxlength="40" />
-              </label>
-              <label class="field">
-                <span class="field-label">同步周期（分钟）</span>
-                <input
-                  v-model.number="feed.syncIntervalMinutes"
-                  class="field-input"
-                  type="number"
-                  min="1"
-                  max="1440"
-                />
-              </label>
-            </div>
-            <label class="field">
-              <span class="field-label">滴答清单「获取 URL」链接</span>
-              <input
-                v-model="feed.url"
-                class="field-input"
-                type="url"
-                placeholder="https://dida365.com/pub/calendar/feeds/..."
-              />
-            </label>
-            <p class="source-edit-hint">保存后会自动尝试同步一次；之后按周期在后台自动同步。</p>
-          </div>
-        </section>
 
         <section class="section">
           <h3>窗口与多屏</h3>
@@ -815,146 +607,8 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section class="section">
-          <h3>快捷键</h3>
-          <div class="grid-2">
-            <label class="field">
-              <span class="field-label">聚焦倒计时 · 全局</span>
-              <input v-model="draft.hotkeys.toggleFocus" class="field-input mono" type="text" placeholder="Alt+F" />
-            </label>
-            <label class="field">
-              <span class="field-label">置顶选中待办 · 全局</span>
-              <input v-model="draft.hotkeys.togglePin" class="field-input mono" type="text" placeholder="Alt+P" />
-            </label>
-            <label class="field">
-              <span class="field-label">选择上一项 · 窗口内</span>
-              <input v-model="draft.hotkeys.selectPrev" class="field-input mono" type="text" placeholder="Alt+Up" />
-            </label>
-            <label class="field">
-              <span class="field-label">选择下一项 · 窗口内</span>
-              <input v-model="draft.hotkeys.selectNext" class="field-input mono" type="text" placeholder="Alt+Down" />
-            </label>
-          </div>
-          <span class="field-hint">
-            形如 Alt+F、Ctrl+Shift+K。焦点与置顶为系统级全局快捷键，保存时会校验注册结果；
-            上下选择只在 DeskTick 窗口聚焦时生效，避免劫持系统 Alt+↑/↓。
-          </span>
-        </section>
 
-        <section class="section">
-          <h3>夜间休眠与防残影</h3>
-          <div class="grid-2">
-            <label class="check-field">
-              <input v-model="draft.nightSleep.enabled" type="checkbox" />
-              <span>启用夜间休眠降亮</span>
-            </label>
-            <label class="check-field">
-              <input v-model="draft.pixelShift.enabled" type="checkbox" />
-              <span>启用微像素偏移（Pixel Shift）</span>
-            </label>
-          </div>
-          <div class="grid-3">
-            <label class="field">
-              <span class="field-label">休眠开始</span>
-              <select v-model.number="draft.nightSleep.startHour" class="field-input">
-                <option v-for="hour in hours" :key="hour" :value="hour">{{ pad2(hour) }}:00</option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label">休眠结束</span>
-              <select v-model.number="draft.nightSleep.endHour" class="field-input">
-                <option v-for="hour in hours" :key="hour" :value="hour">{{ pad2(hour) }}:00</option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label">临时唤醒（秒）</span>
-              <input
-                v-model.number="draft.nightSleep.wakeSeconds"
-                class="field-input"
-                type="number"
-                min="1"
-                max="3600"
-              />
-            </label>
-            <label class="field">
-              <span class="field-label">休眠时内容可见度 {{ Math.round(draft.nightSleep.dimOpacity * 100) }}%</span>
-              <input
-                v-model.number="draft.nightSleep.dimOpacity"
-                type="range"
-                min="0.05"
-                max="0.95"
-                step="0.01"
-                class="range-input"
-              />
-            </label>
-            <label class="field">
-              <span class="field-label">像素偏移周期（分钟）</span>
-              <input
-                v-model.number="draft.pixelShift.intervalMinutes"
-                class="field-input"
-                type="number"
-                min="1"
-                max="1440"
-              />
-            </label>
-            <label class="field">
-              <span class="field-label">最大偏移（像素）</span>
-              <input
-                v-model.number="draft.pixelShift.maxOffsetPx"
-                class="field-input"
-                type="number"
-                min="0"
-                max="8"
-              />
-            </label>
-          </div>
-          <span class="field-hint">
-            休眠支持跨午夜区间（如 23 点至次日 7 点）；鼠标 / 键盘操作会临时唤醒。
-          </span>
-        </section>
 
-        <section class="section">
-          <h3>Agent 与本地服务</h3>
-          <div class="grid-2">
-            <label class="field">
-              <span class="field-label">心跳超时（秒）</span>
-              <input
-                v-model.number="draft.agentTimeoutSeconds"
-                class="field-input"
-                type="number"
-                min="10"
-                max="86400"
-              />
-              <span class="field-hint">超过该时间未收到 /api/agent 请求，自动回落 idle + sleep。</span>
-            </label>
-            <label class="field">
-              <span class="field-label">本地 HTTP 端口</span>
-              <input
-                v-model.number="draft.localHttpPort"
-                class="field-input"
-                type="number"
-                min="1024"
-                max="65535"
-                data-testid="settings-port"
-              />
-              <span class="field-hint">修改后若端口可用会立即重启本地服务；仅绑定 127.0.0.1。</span>
-            </label>
-          </div>
-          <div class="endpoint-box">
-            <div class="endpoint-row">
-              <span class="field-label">本地接口</span>
-              <code>http://127.0.0.1:{{ draft.localHttpPort }}</code>
-            </div>
-            <div class="endpoint-row">
-              <span class="field-label">MCP 启动命令</span>
-              <code>desktick --mcp</code>
-            </div>
-            <p class="section-hint">
-              GET /health · GET /api/state · POST /api/agent · POST /api/focus/start。
-              更多用法见 README 与 scripts/mock_agent.py。
-            </p>
-          </div>
-        </section>
       </div>
 
       <footer class="modal-foot">

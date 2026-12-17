@@ -65,7 +65,7 @@ jobs:
           releaseBody: |
             # DeskTick v__VERSION__
 
-            开源跨平台桌面效率看板与 AI Agent 伴侣。
+            开箱即用的 1280×480 桌面副屏时间与日程看板。
 
             ## 安装
 
@@ -83,8 +83,9 @@ jobs:
               或对下载的 dmg 执行 `xattr -cr ~/Downloads/DeskTick_*.dmg` 后重新打开。
 
             ## 说明
-            - 默认本地 HTTP：`http://127.0.0.1:18480`
-            - MCP（stdio）：`desktick --mcp`
+            - 三栏 320 / 480 / 480：实时时钟 + 动态天气 / 所有日程 / 今日日程执行视角
+            - 依赖公开 Open-Meteo 天气与标准日历协议（CalDAV / ICS / Exchange ActiveSync）
+            - 不再提供待办同步、AI Agent HTTP 接口、MCP、聚焦倒计时与本地 HTTP 服务
             - 更多说明见仓库 README。
 
       - name: Prepare portable exe

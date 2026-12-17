@@ -27,6 +27,7 @@ describe("CalendarConnectWizard", () => {
     expect(source.url).toBe("https://caldav.feishu.cn");
     expect(source.username).toBe("user@example.com");
     expect(source.password).toBe("generated-app-password");
+    expect(source.sourceKey).toBe("feishu");
     expect(source.enabled).toBe(true);
     expect(source.syncIntervalMinutes).toBe(10);
   });
@@ -46,6 +47,7 @@ describe("CalendarConnectWizard", () => {
     expect(source.url).toBe("https://feed.example.com/dida.ics");
     expect(source.username).toBeNull();
     expect(source.password).toBeNull();
+    expect(source.sourceKey).toBe("personal");
   });
 
   it("connects WeCom as an Exchange account with username and password", async () => {
@@ -69,5 +71,6 @@ describe("CalendarConnectWizard", () => {
     expect(source.url).toBe("https://wecom.work");
     expect(source.username).toBe("user@example.wecom.work");
     expect(source.password).toBe("generated-password");
+    expect(source.sourceKey).toBe("wecom");
   });
 });

@@ -1,6 +1,8 @@
 # DeskTick 实施计划
 
-> 依据《DeskTick 完整软件开发文档（全功能版）》制定。本文先记录文档审查结论与需要落地的设计决策，再拆分实施阶段；实际实现与本文件保持一致。
+> 依据《DeskTick 完整软件开发文档（全功能版）》制定。本文先记录文档审查结论与需要落地的设计决策，再拆分实施阶段。
+>
+> **2026-12-17 架构调整**：按用户提供的《DeskTick 1280×480 桌面副屏助理 — 完整产品与技术方案》与参考 Vue UI 重构。当前实现只保留天气、标准日历协议与本地时钟；待办同步、Agent HTTP/MCP、本地 HTTP、聚焦、宠物、主题/布局切换、夜间防残影与快捷键都已移除。当前行为以 `README.md` 与 D28 为准；D1–D27 是历史决策记录。
 
 ## 0. 文档审查结论
 
@@ -39,6 +41,8 @@
 | D26 | 推送后 GitHub Actions `CI / Rust (tests)` 连续失败（Frontend 成功），本地 Windows 却全绿 | 原因是 EAS/待办测试把运行机时区当成 Asia/Shanghai，而 GitHub `windows-latest` runner 是 UTC：全天事件的本地日期、带 TZID 的 DUE 时间和周循环的“今天”窗口断言因此不等。改为从 UTC 时刻推导本地日窗口、用本地时间反算 UTC DUE/DTSTART，测试不再依赖运行机时区；生产代码未改。推送 `089dd3a` 后 CI 两个 job 均成功（run 49834025100） |
 
 | D27 | 用户要求删除 Agent 模式，只保留工作、学生两种场景 | `SceneMode` 收敛为 `work`/`study`：前端类型、校验、模式选择器与 `modeLabel` 同步删除 `agent`；`LeftPane` 移除宠物槽位，只剩会议/目标倒计时；`CenterPane` 的 Agent 任务进度卡改为仅由 `agent.isActive` 触发（不再依赖场景模式）。旧配置若仍是 `mode:"agent"`，加载时迁移为 `work` 且保留其他配置。`/api/agent`、MCP、`ui_override`、宠物状态字段为协议兼容继续保留（宠物 UI 不再渲染）。测试同步更新：左栏改为验证学习模式目标倒计时，Rust 增加旧模式迁移测试 |
+
+| D28 | 用户提供新的 1280×480 三栏方案 + 参考 UI HTML，要求完整复用 UI 并相应改造设置页 | 主界面按参考 HTML 复刻为 `App.vue` 单画布三栏（320/480/480）：左栏时钟 + Work/Student 切换 + 五态动态 SVG 天气 + 贝塞尔 ±2h 温度曲线 + AQI；中栏所有日程（今天起 30 天）按日期分组 + 企微/飞书/钉钉/个人课表筛选；右栏今日执行视角（进行中进度/剩余分钟、已结束弱化、即将开始倒计时、统计徽章）。引入 Tailwind CSS 4 与 `@fontsource` 本机 Inter/JetBrains Mono。页头小设置按钮打开重做的设置（仅场景模式/天气/日历源与色标/窗口多屏）。彻底移除 `todo_sync.rs`、本地 HTTP/MCP/协议模块、聚焦/宠物/主题布局/快捷键/夜间休眠等；`Config` 精简为 version/mode/targetMonitorIndex/alwaysOnTop/weather/calendars，模式 `work`/`student`（旧 `study`/`agent` 自动迁移）；后端仅保留 `work`/`student`。天气服务扩展 `hourlyTemperature`（5 点）与 `airQuality`（Open-Meteo US AQI）；日程范围扩至 30 天并返回 `sourceKey`。Tauri 窗口改为无边框，保留托盘与多屏/置顶。前端 6 个测试文件 22 用例、Rust 32 用例通过；本地实机验证真实企业微信日程/天气数据与浏览器预览截图；用户要求先不打包 |
 
 ### 环境检查结果
 

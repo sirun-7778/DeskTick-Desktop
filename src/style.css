@@ -1,3 +1,10 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+
 :root {
   --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", "PingFang SC",
     "Microsoft YaHei", system-ui, sans-serif;
@@ -182,4 +189,176 @@ textarea:focus-visible,
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+ * 1280×480 dashboard reference UI
+ * ------------------------------------------------------------------------- */
+.desktick-frame {
+  width: 1280px;
+  height: 480px;
+  min-width: 1280px;
+  min-height: 480px;
+  background: linear-gradient(145deg, #0e1118 0%, #090b10 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 320px 480px 480px;
+  position: relative;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+@keyframes activeGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35), 0 8px 24px -6px rgba(56, 189, 248, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.65), 0 8px 28px -4px rgba(56, 189, 248, 0.34);
+  }
+}
+
+.schedule-active-card {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14) 0%, rgba(28, 33, 46, 0.85) 100%);
+  animation: activeGlow 3.2s ease-in-out infinite;
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sunPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes cloudDrift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes rainFall {
+  0% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(34px);
+    opacity: 0;
+  }
+}
+
+@keyframes snowFall {
+  0% {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(36px);
+    opacity: 0;
+  }
+}
+
+@keyframes lightningFlash {
+  0%,
+  86%,
+  92%,
+  100% {
+    opacity: 0;
+  }
+  88%,
+  90% {
+    opacity: 1;
+  }
+}
+
+@keyframes cardBgFlash {
+  0%,
+  86%,
+  93%,
+  100% {
+    background-color: rgba(20, 24, 34, 0.55);
+  }
+  88% {
+    background-color: rgba(56, 189, 248, 0.16);
+  }
+}
+
+@keyframes nowDotPulse {
+  0%,
+  100% {
+    r: 6.5;
+    opacity: 0.45;
+  }
+  50% {
+    r: 9.5;
+    opacity: 0.12;
+  }
+}
+
+.anim-spin-slow {
+  animation: spinSlow 24s linear infinite;
+  transform-origin: center;
+}
+
+.anim-sun-pulse {
+  animation: sunPulse 4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.anim-cloud-drift {
+  animation: cloudDrift 7s ease-in-out infinite;
+}
+
+.anim-cloud-drift-slow {
+  animation: cloudDrift 10s ease-in-out infinite reverse;
+}
+
+.anim-lightning {
+  animation: lightningFlash 4.2s infinite;
+}
+
+.weather-storm-bg {
+  animation: cardBgFlash 4.2s infinite;
+}
+
+.temp-now-pulse {
+  animation: nowDotPulse 2.4s ease-in-out infinite;
 }
