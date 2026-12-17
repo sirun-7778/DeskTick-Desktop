@@ -19,6 +19,9 @@ pub enum SkinId {
     Eink,
     Braun,
     Cyber,
+    Qinghua,
+    Peach,
+    Bamboo,
 }
 
 /// Which pill/source colour an item belongs to in the dashboard UI.
@@ -379,6 +382,15 @@ mod tests {
         assert_eq!(cyber.skin, SkinId::Cyber);
         let braun: AppConfig = parse_config_text(r#"{"mode":"work","skin":"braun"}"#).unwrap();
         assert_eq!(braun.skin, SkinId::Braun);
+        for (raw, expected) in [
+            ("qinghua", SkinId::Qinghua),
+            ("peach", SkinId::Peach),
+            ("bamboo", SkinId::Bamboo),
+        ] {
+            let config: AppConfig =
+                parse_config_text(&format!(r#"{{"skin":"{raw}"}}"#)).unwrap();
+            assert_eq!(config.skin, expected);
+        }
     }
 
     #[test]

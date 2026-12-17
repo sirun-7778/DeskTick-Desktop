@@ -371,6 +371,9 @@ onUnmounted(() => {
                 <option value="eink">1. 纸感墨水护眼（E-Ink）</option>
                 <option value="braun">2. 博朗工业极简（Braun）</option>
                 <option value="cyber">3. 赛博霓虹玻璃（Cyber）</option>
+                <option value="qinghua">4. 天青烟雨 · 青绿山水</option>
+                <option value="peach">5. 十里桃源 · 暖粉朝霞</option>
+                <option value="bamboo">6. 月白琉璃 · 清雅竹韵</option>
               </select>
               <span class="field-hint">三套界面来自同一个 1280×480 布局，保存后立即换肤。</span>
             </label>

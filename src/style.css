@@ -5,6 +5,10 @@
   --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, monospace;
 }
 
+.font-serif-sc {
+  font-family: "Noto Serif SC", "STSong", "Songti SC", "SimSun", serif;
+}
+
 :root {
   --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", "PingFang SC",
     "Microsoft YaHei", system-ui, sans-serif;
@@ -248,6 +252,79 @@ textarea:focus-visible,
 .theme-cyber .custom-scroll::-webkit-scrollbar-thumb {
   background: rgba(34, 211, 238, 0.35);
   border-radius: 999px;
+}
+
+/* 皮肤 4：天青烟雨（青绿山水） */
+.theme-qinghua {
+  border-radius: 26px;
+  background: linear-gradient(135deg, #f6f9f8 0%, #e7f0ee 52%, #dfecea 100%);
+  color: #243837;
+  border: 1px solid rgba(90, 138, 134, 0.28);
+  box-shadow: 0 24px 64px rgba(56, 94, 92, 0.16), 0 4px 16px rgba(56, 94, 92, 0.08);
+}
+
+.theme-qinghua .custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(74, 124, 120, 0.25);
+  border-radius: 999px;
+}
+
+/* 皮肤 5：十里桃源（暖粉朝霞） */
+.theme-peach {
+  border-radius: 26px;
+  background: linear-gradient(135deg, #fff9f5 0%, #fdeeeb 50%, #f9e5e3 100%);
+  color: #4a2e2e;
+  border: 1px solid rgba(217, 130, 138, 0.3);
+  box-shadow: 0 24px 64px rgba(176, 100, 108, 0.16), 0 4px 16px rgba(176, 100, 108, 0.08);
+}
+
+.theme-peach .custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(209, 120, 128, 0.28);
+  border-radius: 999px;
+}
+
+/* 皮肤 6：月白琉璃（清雅竹韵） */
+.theme-bamboo {
+  border-radius: 26px;
+  background: linear-gradient(135deg, #f9faf7 0%, #edf3ea 50%, #e3ede0 100%);
+  color: #2b3b2e;
+  border: 1px solid rgba(110, 145, 114, 0.28);
+  box-shadow: 0 24px 64px rgba(72, 105, 76, 0.15), 0 4px 16px rgba(72, 105, 76, 0.08);
+}
+
+.theme-bamboo .custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(102, 140, 108, 0.26);
+  border-radius: 999px;
+}
+
+/* 国风山水系列的宣纸微肌理与飘落花瓣 */
+.paper-texture {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.28;
+  background-image:
+    radial-gradient(rgba(120, 108, 90, 0.16) 0.6px, transparent 0.6px),
+    radial-gradient(rgba(255, 255, 255, 0.4) 0.6px, transparent 0.6px);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+  z-index: 1;
+}
+
+@keyframes petalFloat {
+  0% {
+    transform: translate(0, -10px) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(26px, 110px) rotate(160deg);
+    opacity: 0;
+  }
 }
 
 .tabular-nums {

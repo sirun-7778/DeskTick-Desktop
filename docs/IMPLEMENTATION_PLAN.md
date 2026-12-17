@@ -54,6 +54,8 @@
 
 | D33 | 用户反馈无边框窗口完全固定、无法用鼠标拖动 | 原因是 `decorations:false` 后 Tauri 拖动区域依赖 `data-tauri-drag-region`，但允许 `startDragging` 的权限没有配置，且若干属性落在不含实际点击目标的容器上。已给 capability 增加 `core:window:allow-start-dragging`；在 `<main>` 上用 `@mousedown="startWindowDrag"` 调 `getCurrentWindow().startDragging()`，从非交互、非 `.custom-scroll` 区域按下即可拖动；按钮/输入框/滚动列表会跳过。品牌文字、时钟区、中/右栏标题加 `cursor-grab` 与提示，滚动列表内保持滚动。窗口配置仍 `resizable:true`。前端 25 用例、Rust 33 用例通过；未打包 |
 
+| D34 | 用户提供 `desktick_3_ui (1).html`（国风山水柔和系列），要求把这三套皮肤也加进去 | `SkinId` 扩展为六套：在原有 E-Ink/Braun/Cyber 基础上新增 `qinghua`（天青烟雨·青绿山水）、`peach`（十里桃源·暖粉朝霞）、`bamboo`（月白琉璃·清雅竹韵），默认仍 E-Ink。`skin.ts` 收录国风主题的宣纸感色板、来源色、天气诗文案、`poemTag`/`footerPoem`/模式文案（雅致办公 / 静心研学）。主界面为国风皮肤新增：宣纸微肌理、底部贯穿远山 SVG、桃粉花瓣飘落（仅 peach）、衬线中文 `font-serif-sc` 标题/品牌/日期/页脚、天气文案（和风丽日/烟雨霏霏…）、26px 圆角、浅色 stage 渐变背景；天气 SVG/曲线/卡片/渐变进度条/来源色条全部用主题色。设置皮肤选择器变为 6 项。前端 25 用例、Rust 33 用例通过；三套国风皮肤的浏览器预览截图验证；本地后端重启以接受新枚举值；未打包 |
+
 ### 环境检查结果
 
 - Node.js v24.19.0，pnpm 11.22.0

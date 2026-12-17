@@ -48,16 +48,29 @@ const mode = computed<Mode>(() => board.config.mode);
 const skin = computed(() => board.config.skin);
 const currentSkin = computed(() => SKINS[skin.value] ?? SKINS.eink);
 const ui = computed(() => currentSkin.value.ui);
+const guofeng = computed(() => Boolean(currentSkin.value.guofeng));
 const currentSec = computed(() => pad2(now.value.getSeconds()));
 const clockHHMM = computed(() => formatHHMM(now.value));
 const dateLabel = computed(() => formatClockDate(now.value));
 
-const rootStyle = computed<Record<string, string>>(() => ({
-  "--accent-primary": currentSkin.value.accentHex,
-  "--accent-primary-soft": currentSkin.value.accentSoft,
-  "--accent-primary-glow": currentSkin.value.accentGlow,
-  "--on-accent": currentSkin.value.onAccent,
-}));
+const rootStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {
+    "--accent-primary": currentSkin.value.accentHex,
+    "--accent-primary-soft": currentSkin.value.accentSoft,
+    "--accent-primary-glow": currentSkin.value.accentGlow,
+    "--on-accent": currentSkin.value.onAccent,
+  };
+  if (currentSkin.value.stageBackground) {
+    style.background = currentSkin.value.stageBackground;
+  }
+  return style;
+});
+
+const modePillText = computed(
+  () =>
+    currentSkin.value.modeLabels?.[mode.value] ??
+    (mode.value === "work" ? "WORK MODE" : "STUDENT MODE"),
+);
 
 const entries = computed(() => buildScheduleEntries(board.schedule.items, now.value));
 const visibleFilterOptions = computed(() => filterOptionsForMode(mode.value));
@@ -72,11 +85,19 @@ const todayComputed = computed(() => buildToday(entries.value, now.value));
 const weatherKey = computed(() => weatherKeyForCode(board.weather?.weatherCode ?? -1));
 const currentWeatherCfg = computed(() => WEATHER_META[weatherKey.value]);
 const weatherDesc = computed(() => {
+  if (guofeng.value) {
+    return currentSkin.value.weatherCopy?.[weatherKey.value]?.desc ?? currentWeatherCfg.value.desc;
+  }
   const description = board.weather?.description?.trim();
   return description && description !== currentWeatherCfg.value.name
     ? description
     : currentWeatherCfg.value.desc;
 });
+const weatherTip = computed(
+  () => currentSkin.value.weatherCopy?.[weatherKey.value]?.tip ?? currentWeatherCfg.value.tip,
+);
+const weatherLabel = computed(() => (guofeng.value ? "今日天象" : "实时天气"));
+const footerText = computed(() => currentSkin.value.footerPoem ?? currentSkin.value.footerName);
 const currentTemps = computed(() => temperaturePoints(board.weather));
 const currentTempStr = computed(() =>
   board.weather ? `${Math.round(board.weather.temperatureC)}°` : "--°",
@@ -201,13 +222,42 @@ onUnmounted(() => {
     <div ref="viewport" class="desktick-viewport">
       <div class="desktick-scaler" :style="scalerStyle">
         <main class="desktick-frame select-none" :class="`theme-${skin}`" @mousedown="startWindowDrag">
+          <!-- 国风山水系列：宣纸微肌理、远山剪影与桃花飘落 -->
+          <div v-if="guofeng" class="paper-texture"></div>
+          <svg
+            v-if="guofeng"
+            class="absolute inset-x-0 bottom-0 w-full h-[210px] pointer-events-none z-0"
+            viewBox="0 0 1280 210"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path d="M0,135 Q160,72 340,120 T720,96 T1080,128 T1280,105 L1280,210 L0,210 Z" :fill="ui.mountainFar" />
+            <path d="M0,158 Q210,115 430,148 T860,132 T1280,152 L1280,210 L0,210 Z" :fill="ui.mountainMid" />
+            <path d="M0,182 Q280,145 560,178 T1120,164 L1280,176 L1280,210 L0,210 Z" :fill="ui.mountainNear" />
+          </svg>
+          <div v-if="skin === 'peach'" class="absolute inset-0 pointer-events-none overflow-hidden z-[2]" aria-hidden="true">
+            <svg class="w-4 h-4 absolute top-4 left-[280px] text-[#E598A1]" style="animation: petalFloat 8s linear infinite" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M10 2C13 6 16 9 10 18C4 9 7 6 10 2Z" />
+            </svg>
+            <svg class="w-3.5 h-3.5 absolute top-8 left-[740px] text-[#EBAAB2]" style="animation: petalFloat 10s linear 2.2s infinite" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M10 2C13 6 16 9 10 18C4 9 7 6 10 2Z" />
+            </svg>
+            <svg class="w-3 h-3 absolute top-2 left-[1060px] text-[#E598A1]" style="animation: petalFloat 9s linear 4.5s infinite" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M10 2C13 6 16 9 10 18C4 9 7 6 10 2Z" />
+            </svg>
+          </div>
+
           <!-- 左栏：实时时间 + 天气动画 + ±2h 曲线 -->
-          <section class="flex flex-col justify-between p-5 border-r" :class="ui.divider">
+          <section class="relative z-10 flex flex-col justify-between p-5 border-r" :class="ui.divider">
             <div class="flex flex-col gap-3">
               <div class="flex items-center justify-between cursor-grab active:cursor-grabbing">
                 <div class="flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full" :class="ui.brandDot"></span>
-                  <span class="text-xs font-bold tracking-widest uppercase" :class="ui.textMuted" title="按住此处拖动窗口">DeskTick</span>
+                  <span
+                    class="text-xs font-bold tracking-widest"
+                    :class="[ui.textMuted, guofeng ? 'font-serif-sc' : 'uppercase']"
+                    title="按住此处拖动窗口"
+                  >DeskTick<template v-if="currentSkin.poemTag"> · {{ currentSkin.poemTag }}</template></span>
                   <button
                     class="ml-1 flex h-5 w-5 items-center justify-center rounded-md transition hover:opacity-70"
                     :class="ui.textMuted"
@@ -232,26 +282,26 @@ onUnmounted(() => {
                   data-testid="mode-toggle"
                   @click="toggleMode"
                 >
-                  {{ mode === "work" ? "WORK MODE" : "STUDENT MODE" }}
+                  {{ modePillText }}
                 </button>
               </div>
 
               <div class="mt-2 cursor-grab active:cursor-grabbing" title="按住空白处拖动窗口">
                 <div class="flex items-baseline gap-1.5">
-                  <span class="text-[54px] font-extrabold font-mono leading-none tracking-tight tabular-nums" :class="ui.clockText">{{ clockHHMM }}</span>
-                  <span class="text-lg font-mono font-semibold tabular-nums" :class="ui.accentText">{{ currentSec }}</span>
+                  <span class="text-[54px] font-mono leading-none tracking-tight tabular-nums" :class="[ui.clockText, guofeng ? 'font-semibold' : 'font-extrabold']">{{ clockHHMM }}</span>
+                  <span class="text-lg font-mono tabular-nums" :class="[ui.accentText, guofeng ? 'font-medium' : 'font-semibold']">{{ currentSec }}</span>
                 </div>
                 <div class="mt-1.5 flex items-center justify-between text-xs font-medium" :class="ui.textMuted">
-                  <span>{{ dateLabel }}</span>
+                  <span :class="guofeng ? 'font-serif-sc' : ''">{{ dateLabel }}</span>
                   <span>{{ board.config.weather.cityName }}</span>
                 </div>
               </div>
             </div>
 
             <!-- 天气卡片 -->
-            <div class="relative overflow-hidden rounded-2xl p-3.5 flex flex-col justify-between h-[268px] border" :class="ui.weatherCard">
+            <div class="relative overflow-hidden rounded-2xl p-3.5 flex flex-col justify-between h-[268px] border backdrop-blur-md" :class="ui.weatherCard">
               <div class="flex items-center justify-between">
-                <span class="text-[11px] font-semibold" :class="ui.textMuted">实时天气</span>
+                <span class="text-[11px]" :class="[ui.textMuted, guofeng ? 'font-serif-sc font-medium' : 'font-semibold']">{{ weatherLabel }}</span>
                 <button
                   class="px-2 py-0.5 rounded-full text-[10px] font-semibold transition disabled:opacity-50"
                   :class="ui.chipBtn"
@@ -268,7 +318,7 @@ onUnmounted(() => {
                 <div>
                   <div class="text-[38px] font-bold font-mono leading-none tabular-nums" :class="ui.textMain">{{ currentTempStr }}</div>
                   <div class="mt-1.5 flex items-center gap-2">
-                    <span class="text-sm font-semibold" :class="ui.textMain">{{ currentWeatherCfg.name }}</span>
+                    <span class="text-sm font-semibold" :class="[ui.textMain, guofeng ? 'font-serif-sc' : '']">{{ currentWeatherCfg.name }}</span>
                     <span class="text-[11px]" :class="ui.textMuted">{{ weatherDesc }}</span>
                   </div>
                 </div>
@@ -363,17 +413,17 @@ onUnmounted(() => {
               </div>
 
               <div class="flex items-center justify-between pt-1.5 border-t text-[10px] font-medium" :class="[ui.subDivider, ui.textMuted]">
-                <span>{{ currentWeatherCfg.tip }}</span>
+                <span :class="guofeng ? 'font-serif-sc' : ''">{{ weatherTip }}</span>
                 <span class="font-semibold" :class="ui.accentText">{{ currentAqiShort }}</span>
               </div>
             </div>
           </section>
 
           <!-- 中栏：所有日程列表 -->
-          <section class="flex flex-col p-5 border-r overflow-hidden" :class="ui.divider">
+          <section class="relative z-10 flex flex-col p-5 border-r overflow-hidden" :class="ui.divider">
             <div class="flex items-center justify-between mb-3 cursor-grab active:cursor-grabbing" title="按住空白处拖动窗口">
               <div class="flex items-center gap-2">
-                <h2 class="text-[15px] font-bold tracking-tight" :class="ui.textMain">所有日程</h2>
+                <h2 class="font-bold" :class="[ui.textMain, guofeng ? 'text-[16px] font-serif-sc tracking-wide' : 'text-[15px] tracking-tight']">所有日程</h2>
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold" :class="ui.badge">
                   {{ filteredEntries.length }}
                 </span>
@@ -416,7 +466,7 @@ onUnmounted(() => {
               </div>
               <div v-for="[dateGroup, items] in groupedAllSchedules" :key="dateGroup">
                 <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b" :class="ui.subDivider">
-                  <span class="text-[11px] font-bold tracking-wide" :class="dateGroup === '今天' ? ui.accentText : ui.textMuted">
+                  <span class="text-[11px]" :class="[dateGroup === '今天' ? ui.accentText : ui.textMuted, guofeng ? 'font-serif-sc font-semibold tracking-wider' : 'font-bold tracking-wide']">
                     {{ dateGroup }}
                   </span>
                   <span class="text-[10px] font-mono" :class="ui.textMuted">{{ items.length }} 项</span>
@@ -424,7 +474,7 @@ onUnmounted(() => {
                 <div class="space-y-2">
                   <div
                     v-for="item in items" :key="item.id"
-                    class="flex items-center gap-3 p-2.5 rounded-xl border transition"
+                    class="flex items-center gap-3 p-2.5 rounded-xl border backdrop-blur-sm transition"
                     :class="ui.listItem"
                   >
                     <span class="w-1 h-8 rounded-full shrink-0" :style="{ background: sourceColor(item.source) }"></span>
@@ -446,10 +496,10 @@ onUnmounted(() => {
           </section>
 
           <!-- 右栏：今日日程列表 -->
-          <section class="flex flex-col p-5 overflow-hidden">
+          <section class="relative z-10 flex flex-col p-5 overflow-hidden">
             <div class="flex items-center justify-between mb-3.5 cursor-grab active:cursor-grabbing" title="按住空白处拖动窗口">
               <div class="flex items-center gap-2">
-                <h2 class="text-[15px] font-bold tracking-tight" :class="ui.textMain">今日日程</h2>
+                <h2 class="font-bold" :class="[ui.textMain, guofeng ? 'text-[16px] font-serif-sc tracking-wide' : 'text-[15px] tracking-tight']">今日日程</h2>
                 <span class="w-2 h-2 rounded-full animate-pulse" :class="ui.brandDot"></span>
               </div>
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold" :class="ui.modePill">
@@ -463,7 +513,7 @@ onUnmounted(() => {
               </div>
               <template v-for="item in todayComputed.list" :key="item.id">
                 <!-- 已结束 -->
-                <div v-if="item.status === 'done'" class="flex items-center gap-3 p-3 rounded-xl border opacity-45" :class="ui.listItem">
+                <div v-if="item.status === 'done'" class="flex items-center gap-3 p-3 rounded-xl border opacity-50 backdrop-blur-sm" :class="ui.listItem">
                   <span class="w-1 h-7 rounded-full shrink-0 bg-slate-500"></span>
                   <div class="w-[74px] shrink-0 font-mono text-[11px] tabular-nums" :class="ui.textMuted">{{ item.isAllDay ? "全天" : `${item.start} - ${item.end}` }}</div>
                   <div class="flex-1 min-w-0 text-[13px] line-through truncate" :class="ui.textMuted">{{ item.title }}</div>
@@ -471,11 +521,11 @@ onUnmounted(() => {
                 </div>
 
                 <!-- 正在进行 -->
-                <div v-else-if="item.status === 'active'" class="p-3.5 rounded-2xl border-2" :class="ui.activeCard">
+                <div v-else-if="item.status === 'active'" class="p-3.5 rounded-2xl border backdrop-blur-md shadow-sm" :class="[ui.activeCard, guofeng ? '' : 'border-2']">
                   <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
                       <span class="w-2 h-2 rounded-full" :class="ui.brandDot"></span>
-                      <span class="text-[11px] font-bold" :class="ui.accentText">正在进行</span>
+                      <span class="text-[11px]" :class="[ui.accentText, guofeng ? 'font-serif-sc font-semibold' : 'font-bold']">正在进行</span>
                       <span class="text-[11px] font-mono tabular-nums" :class="ui.textMuted">{{ item.isAllDay ? "全天" : `${item.start} - ${item.end}` }}</span>
                     </div>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" :class="ui.modePill">
@@ -493,7 +543,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- 即将开始 -->
-                <div v-else class="flex items-center gap-3 p-3 rounded-xl border transition" :class="ui.listItem">
+                <div v-else class="flex items-center gap-3 p-3 rounded-xl border backdrop-blur-sm transition" :class="ui.listItem">
                   <span class="w-1 h-8 rounded-full shrink-0" :style="{ background: sourceColor(item.source) }"></span>
                   <div class="w-[70px] shrink-0 font-mono text-[11px] tabular-nums leading-tight" :class="ui.textMain">
                     <div class="font-semibold">{{ item.start }}</div>
@@ -511,8 +561,8 @@ onUnmounted(() => {
             </div>
 
             <div class="mt-2.5 pt-2 border-t flex items-center justify-between text-[10px] font-mono" :class="[ui.subDivider, ui.textMuted]">
-              <span>{{ currentSkin.footerName }}</span>
-              <span>1280 × 480</span>
+              <span :class="guofeng ? 'font-serif-sc' : ''">{{ footerText }}</span>
+              <span class="font-mono">1280 × 480</span>
             </div>
           </section>
         </main>

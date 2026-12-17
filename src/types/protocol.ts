@@ -2,7 +2,7 @@
 
 export type Mode = "work" | "student";
 export type SceneMode = Mode;
-export type SkinId = "eink" | "braun" | "cyber";
+export type SkinId = "eink" | "braun" | "cyber" | "qinghua" | "peach" | "bamboo";
 export type SourceKey = "wecom" | "feishu" | "dingtalk" | "dida" | "personal";
 export type WeatherKey = "sunny" | "rainy" | "snowy" | "cloudy" | "storm";
 export type CalendarSourceType = "ics" | "caldav" | "exchange";

@@ -24,6 +24,9 @@ describe("SettingsModal", () => {
       "eink",
       "braun",
       "cyber",
+      "qinghua",
+      "peach",
+      "bamboo",
     ]);
     const text = wrapper.text();
     expect(text).not.toContain("Agent");
@@ -42,12 +45,12 @@ describe("SettingsModal", () => {
     const wrapper = mount(SettingsModal, { global: { plugins: [pinia] } });
     await flushPromises();
 
-    await wrapper.find('[data-testid="settings-skin"]').setValue("cyber");
+    await wrapper.find('[data-testid="settings-skin"]').setValue("qinghua");
     await wrapper.find('[data-testid="settings-save"]').trigger("click");
     await flushPromises();
 
     expect(wrapper.find(".notice.error").exists()).toBe(false);
-    expect(board.config.skin).toBe("cyber");
+    expect(board.config.skin).toBe("qinghua");
     wrapper.unmount();
   });
 

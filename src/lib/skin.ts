@@ -1,4 +1,4 @@
-import type { SkinId, SourceKey } from "@/types/protocol";
+import type { SkinId, SourceKey, WeatherKey } from "@/types/protocol";
 
 export interface SkinUi {
   divider: string;
@@ -25,6 +25,9 @@ export interface SkinUi {
   tempNowText: string;
   tempSubText: string;
   tempLabelText: string;
+  mountainFar?: string;
+  mountainMid?: string;
+  mountainNear?: string;
 }
 
 export interface SkinDefinition {
@@ -34,11 +37,37 @@ export interface SkinDefinition {
   accentSoft: string;
   accentGlow: string;
   onAccent: string;
+  /** 国风山水系列：衬线中文、宣纸肌理、远山剪影、诗签与花瓣。 */
+  guofeng?: boolean;
+  poemTag?: string;
+  footerPoem?: string;
+  modeLabels?: { work: string; student: string };
+  weatherCopy?: Record<WeatherKey, { desc: string; tip: string }>;
+  stageBackground?: string;
   ui: SkinUi;
   sourceColors: Record<SourceKey, string>;
 }
 
-export const SKIN_ORDER: SkinId[] = ["eink", "braun", "cyber"];
+export const SKIN_ORDER: SkinId[] = ["eink", "braun", "cyber", "qinghua", "peach", "bamboo"];
+
+const GUOFENG_WEATHER_COPY: Record<WeatherKey, { desc: string; tip: string }> = {
+  sunny: { desc: "和风丽日", tip: "阳光温柔 · 宜静心专注" },
+  rainy: { desc: "烟雨霏霏", tip: "微雨轻润 · 出门记得带伞" },
+  snowy: { desc: "瑞雪轻扬", tip: "寒意渐浓 · 注意添衣保暖" },
+  cloudy: { desc: "云卷云舒", tip: "天光柔和 · 护眼舒心时段" },
+  storm: { desc: "风起云涌", tip: "暂避户外 · 静候雨过天晴" },
+};
+
+const GUOFENG_STAGE_BG =
+  "radial-gradient(circle at 20% 10%, rgba(244, 184, 196, 0.18), transparent 45%), radial-gradient(circle at 80% 90%, rgba(167, 210, 203, 0.2), transparent 50%), #F2EFE9";
+
+const GUOFENG_SOURCE_COLORS: Record<SourceKey, string> = {
+  wecom: "#6B9AB8",
+  feishu: "#6BA38D",
+  dingtalk: "#D49A6A",
+  dida: "#5AA6A8",
+  personal: "#A882B0",
+};
 
 /** 三套 UI 皮肤：样式来自用户提供的 desktick_3_ui.html。 */
 export const SKINS: Record<SkinId, SkinDefinition> = {
@@ -163,6 +192,138 @@ export const SKINS: Record<SkinId, SkinDefinition> = {
       tempNowText: "#FFFFFF",
       tempSubText: "#CBD5E1",
       tempLabelText: "#64748B",
+    },
+  },
+  qinghua: {
+    label: "4. 天青烟雨 · 青绿山水",
+    footerName: "4. 天青烟雨 · 青绿山水",
+    accentHex: "#4E827E",
+    accentSoft: "rgba(78, 130, 126, 0.16)",
+    accentGlow: "rgba(78, 130, 126, 0.35)",
+    onAccent: "#F6F9F8",
+    guofeng: true,
+    poemTag: "天青烟雨",
+    footerPoem: "天青色等烟雨 · 岁月静好",
+    modeLabels: { work: "雅致办公", student: "静心研学" },
+    weatherCopy: GUOFENG_WEATHER_COPY,
+    stageBackground: GUOFENG_STAGE_BG,
+    sourceColors: GUOFENG_SOURCE_COLORS,
+    ui: {
+      divider: "border-[#4E827E]/15",
+      subDivider: "border-[#4E827E]/12",
+      textMain: "text-[#213635]",
+      textMuted: "text-[#5A7573]",
+      clockText: "text-[#213635]",
+      accentText: "text-[#3C736F]",
+      accentHex: "#4E827E",
+      brandDot: "bg-[#4E827E]",
+      modePill: "bg-[#4E827E]/12 text-[#2E5E5B] border border-[#4E827E]/25",
+      weatherCard: "bg-white/62 border-[#4E827E]/20 shadow-sm",
+      chipBtn: "bg-[#4E827E]/10 hover:bg-[#4E827E]/18 text-[#2E5E5B]",
+      listItem: "bg-white/60 border-[#4E827E]/12 hover:bg-white/75",
+      activeCard: "bg-white/80 border-[#4E827E]/45",
+      badge: "bg-[#4E827E]/12 text-[#2E5E5B]",
+      sourceTag: "bg-[#4E827E]/10 text-[#356360]",
+      progressTrack: "bg-[#4E827E]/15",
+      progressBar: "bg-gradient-to-r from-[#5B948F] to-[#87B8B3]",
+      sunColor: "#E5A952",
+      cloudColor: "#8FB0AC",
+      snowColor: "#FFFFFF",
+      dotBg: "#FFFFFF",
+      tempNowText: "#213635",
+      tempSubText: "#4F6B69",
+      tempLabelText: "#728C8A",
+      mountainFar: "rgba(130, 174, 170, 0.22)",
+      mountainMid: "rgba(98, 148, 144, 0.20)",
+      mountainNear: "rgba(72, 122, 118, 0.16)",
+    },
+  },
+  peach: {
+    label: "5. 十里桃源 · 暖粉朝霞",
+    footerName: "5. 十里桃源 · 暖粉朝霞",
+    accentHex: "#D67D86",
+    accentSoft: "rgba(214, 125, 134, 0.16)",
+    accentGlow: "rgba(214, 125, 134, 0.35)",
+    onAccent: "#FFF9F5",
+    guofeng: true,
+    poemTag: "十里桃源",
+    footerPoem: "人面桃花相映红 · 温柔向暖",
+    modeLabels: { work: "雅致办公", student: "静心研学" },
+    weatherCopy: GUOFENG_WEATHER_COPY,
+    stageBackground: GUOFENG_STAGE_BG,
+    sourceColors: GUOFENG_SOURCE_COLORS,
+    ui: {
+      divider: "border-[#D67D86]/18",
+      subDivider: "border-[#D67D86]/14",
+      textMain: "text-[#4A2C2E]",
+      textMuted: "text-[#8C6568]",
+      clockText: "text-[#4A2C2E]",
+      accentText: "text-[#C86670]",
+      accentHex: "#D67D86",
+      brandDot: "bg-[#D67D86]",
+      modePill: "bg-[#D67D86]/14 text-[#A94E58] border border-[#D67D86]/28",
+      weatherCard: "bg-white/65 border-[#D67D86]/22 shadow-sm",
+      chipBtn: "bg-[#D67D86]/12 hover:bg-[#D67D86]/20 text-[#A94E58]",
+      listItem: "bg-white/65 border-[#D67D86]/15 hover:bg-white/80",
+      activeCard: "bg-white/85 border-[#D67D86]/48",
+      badge: "bg-[#D67D86]/14 text-[#A94E58]",
+      sourceTag: "bg-[#D67D86]/12 text-[#9E4E56]",
+      progressTrack: "bg-[#D67D86]/16",
+      progressBar: "bg-gradient-to-r from-[#D67D86] to-[#F0A89E]",
+      sunColor: "#EDA16B",
+      cloudColor: "#D6B6B8",
+      snowColor: "#FFFFFF",
+      dotBg: "#FFFFFF",
+      tempNowText: "#4A2C2E",
+      tempSubText: "#82585B",
+      tempLabelText: "#A67C7F",
+      mountainFar: "rgba(232, 174, 178, 0.24)",
+      mountainMid: "rgba(218, 150, 158, 0.20)",
+      mountainNear: "rgba(198, 126, 136, 0.14)",
+    },
+  },
+  bamboo: {
+    label: "6. 月白琉璃 · 清雅竹韵",
+    footerName: "6. 月白琉璃 · 清雅竹韵",
+    accentHex: "#6A8E6F",
+    accentSoft: "rgba(106, 142, 111, 0.16)",
+    accentGlow: "rgba(106, 142, 111, 0.35)",
+    onAccent: "#F9FAF7",
+    guofeng: true,
+    poemTag: "月白琉璃",
+    footerPoem: "清风徐来竹影动 · 宁静致远",
+    modeLabels: { work: "雅致办公", student: "静心研学" },
+    weatherCopy: GUOFENG_WEATHER_COPY,
+    stageBackground: GUOFENG_STAGE_BG,
+    sourceColors: GUOFENG_SOURCE_COLORS,
+    ui: {
+      divider: "border-[#6A8E6F]/16",
+      subDivider: "border-[#6A8E6F]/12",
+      textMain: "text-[#283B2B]",
+      textMuted: "text-[#5C7560]",
+      clockText: "text-[#283B2B]",
+      accentText: "text-[#4F7855]",
+      accentHex: "#6A8E6F",
+      brandDot: "bg-[#6A8E6F]",
+      modePill: "bg-[#6A8E6F]/14 text-[#3F6344] border border-[#6A8E6F]/26",
+      weatherCard: "bg-white/64 border-[#6A8E6F]/20 shadow-sm",
+      chipBtn: "bg-[#6A8E6F]/12 hover:bg-[#6A8E6F]/20 text-[#3F6344]",
+      listItem: "bg-white/62 border-[#6A8E6F]/14 hover:bg-white/78",
+      activeCard: "bg-white/82 border-[#6A8E6F]/45",
+      badge: "bg-[#6A8E6F]/13 text-[#3F6344]",
+      sourceTag: "bg-[#6A8E6F]/11 text-[#436848]",
+      progressTrack: "bg-[#6A8E6F]/16",
+      progressBar: "bg-gradient-to-r from-[#6A8E6F] to-[#9ABFA0]",
+      sunColor: "#E2B45E",
+      cloudColor: "#A3BAA6",
+      snowColor: "#FFFFFF",
+      dotBg: "#FFFFFF",
+      tempNowText: "#283B2B",
+      tempSubText: "#536B57",
+      tempLabelText: "#778F7B",
+      mountainFar: "rgba(154, 189, 158, 0.24)",
+      mountainMid: "rgba(122, 162, 128, 0.20)",
+      mountainNear: "rgba(92, 134, 98, 0.15)",
     },
   },
 };
